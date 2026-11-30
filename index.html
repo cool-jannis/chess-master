@@ -57,7 +57,7 @@ body{background:radial-gradient(1200px 700px at 30% 20%,#1a1f26 0%,var(--bg) 60%
 /* eval bar */
 #evalbar{width:26px;height:var(--board);border-radius:8px;overflow:hidden;background:#2b2b2b;position:relative;
   box-shadow:0 10px 40px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.05);display:flex;flex-direction:column}
-#evalbar .fill{background:#f2f2f2;transition:height .5s cubic-bezier(.2,.8,.2,1);margin-top:auto}
+#evalbar .fill{background:#f2f2f2;height:var(--eval,50%);transition:height .5s cubic-bezier(.2,.8,.2,1);margin-top:auto}
 #evalbar.flip{flex-direction:column-reverse}
 #evalbar.flip .fill{margin-top:0;margin-bottom:auto}
 #evaltxt{position:absolute;left:0;right:0;text-align:center;font-size:10px;font-weight:700;bottom:6px;color:#333}
@@ -167,17 +167,12 @@ img{-webkit-user-drag:none}
 #splash i{width:120px;height:3px;border-radius:2px;background:#1f242b;overflow:hidden;position:relative}
 #splash i::after{content:"";position:absolute;inset:0;width:40%;background:var(--best);border-radius:2px;animation:load 1s ease-in-out infinite}
 @keyframes load{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
-/* phone: eval bar + board on top, panel below */
-@media (max-width:900px){
-  :root{--board:min(calc(100vw - 46px), calc(100vh - 360px), 620px)}
-  html,body{height:auto;min-height:100%}
-  body{display:grid;grid-template-columns:auto auto;justify-content:center;align-content:start;gap:10px;overflow:auto;
-    padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 16px)}
-  #evalbar{width:12px;border-radius:6px}
-  #evaltxt{display:none}
-  #wrap{border-radius:8px}
-  #side{grid-column:1 / -1;width:calc(var(--board) + 22px);height:auto;gap:10px}
+/* ---- phones & tablets: the board always fits completely, with an even margin around it ---- */
+:root{--vh:100vh; --sl:env(safe-area-inset-left); --sr:env(safe-area-inset-right); --st:env(safe-area-inset-top); --sb:env(safe-area-inset-bottom)}
+@supports (height:100dvh){ :root{--vh:100dvh} } /* real visible height on iOS (without the browser bars) */
+@media (max-width:900px), (max-height:600px){
   header{display:none}
+  #evaltxt{display:none}
   .card{padding:12px}
   #bestmove{font-size:30px;min-height:44px}
   #bestmove img{width:40px;height:40px}
@@ -185,12 +180,41 @@ img{-webkit-user-drag:none}
   #moves{flex:none;max-height:150px;order:2}
   .btns{order:1} #fenrow{order:3} /* buttons right under the move card, no scrolling */
   .btn{padding:12px 0}
+  #side > *{flex-shrink:0}
+}
+/* upright: thin eval bar above the board, board centred, panel scrolls below */
+@media (max-width:900px) and (orientation:portrait){
+  :root{--board:min(calc(100vw - 32px - var(--sl) - var(--sr)), calc(var(--vh) - 300px - var(--st) - var(--sb)), 640px)}
+  html,body{height:auto;min-height:100%}
+  body{flex-direction:column;align-items:center;justify-content:flex-start;gap:10px;overflow-y:auto;
+    padding:calc(var(--st) + 14px) calc(var(--sr) + 16px) calc(var(--sb) + 20px) calc(var(--sl) + 16px)}
+  #evalbar{width:var(--board);height:8px;border-radius:4px;flex-direction:row}
+  #evalbar.flip{flex-direction:row-reverse}
+  #evalbar .fill, #evalbar.flip .fill{height:auto;width:var(--eval,50%);margin:0;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+  #side{width:var(--board);height:auto;gap:10px}
+}
+/* sideways (phones): eval bar | board | panel side by side, panel scrolls inside */
+@media (orientation:landscape) and (max-height:600px){
+  :root{--side:min(330px, 40vw);
+    --board:min(calc(var(--vh) - 28px - var(--st) - var(--sb)), calc(100vw - var(--side) - 64px - var(--sl) - var(--sr)))}
+  html,body{height:100%;overflow:hidden}
+  body{flex-direction:row;align-items:center;justify-content:center;gap:12px;
+    padding:calc(var(--st) + 14px) calc(var(--sr) + 14px) calc(var(--sb) + 14px) calc(var(--sl) + 14px)}
+  #evalbar{width:10px;border-radius:5px}
+  #side{width:var(--side);height:var(--board);overflow-y:auto;gap:8px;overscroll-behavior:contain}
+  .card{padding:10px}
+  #bestmove{font-size:24px;min-height:36px}
+  #bestmove img{width:32px;height:32px}
+  #bestscore{font-size:16px}
+  .seg button{padding:7px}
+  .btn{padding:10px 0}
+  #moves{max-height:120px}
 }
 </style>
 </head>
 <body class="v-play">
 <div id="splash"><img src="icons/icon-180.png" alt=""><b>Chess Master</b><i></i></div>
-<div id="evalbar"><div class="fill" style="height:50%"></div><div id="evaltxt">0.0</div></div>
+<div id="evalbar"><div class="fill"></div><div id="evaltxt">0.0</div></div>
 
 <div id="wrap">
   <div id="board"></div>
@@ -279,24 +303,40 @@ function sqXY(sq){ // display column/row of a square
 const de = san => san.replace(/[KQRBN]/g, m => DE[m]);
 const img = p => `pieces/${p.color}${p.type}.png`;
 
+// 64 squares built once (again only when the board turns); render() just swaps classes and changed pieces,
+// so piece images are never re-created -> no flicker or blank pieces on the iPhone
+let cells = null, cellsOri = null;
+function buildBoard(){
+  const b = $('#board'); b.innerHTML = ''; cells = {};
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++){
+    const n = sqName(c, r), d = document.createElement('div'), im = document.createElement('img');
+    d.dataset.sq = n;
+    if (r === 7) d.insertAdjacentHTML('beforeend', `<span class="coord f">${n[0]}</span>`);
+    if (c === 0) d.insertAdjacentHTML('beforeend', `<span class="coord r">${n[1]}</span>`);
+    im.draggable = false; im.alt = ''; im.style.visibility = 'hidden';
+    d.appendChild(im); b.appendChild(d);
+    cells[n] = {d, im, src:'', base:'sq ' + ((c + r) % 2 ? 'd' : 'l')};
+  }
+  cellsOri = ori();
+}
+const piecePreload = [...'wb'].flatMap(c => [...'pnbrqk'].map(t => { const i = new Image(); i.src = `pieces/${c}${t}.png`; return i; }));
 function render(){
-  const b = $('#board'); b.innerHTML = '';
+  if (!cells || cellsOri !== ori()) buildBoard();
   const editing = view === 'edit';
   const hist = editing ? [] : game.history({verbose:true}), last = hist[hist.length - 1];
   const targets = selected && !editing ? game.moves({square:selected, verbose:true}) : [];
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++){
-    const n = sqName(c, r), p = editing ? ed[n] : game.get(n), d = document.createElement('div');
-    d.className = 'sq ' + ((c + r) % 2 ? 'd' : 'l');
-    d.dataset.sq = n;
-    if (last && (n === last.from || n === last.to)) d.classList.add('last');
-    if (n === selected) d.classList.add('sel');
-    const t = targets.find(m => m.to === n);
-    if (t) d.classList.add(p || t.flags.includes('e') ? 'cap' : 'dot');
-    if (!editing && p && p.type === 'k' && p.color === game.turn() && game.in_check()) d.classList.add('check');
-    if (r === 7) d.insertAdjacentHTML('beforeend', `<span class="coord f">${n[0]}</span>`);
-    if (c === 0) d.insertAdjacentHTML('beforeend', `<span class="coord r">${n[1]}</span>`);
-    if (p) d.insertAdjacentHTML('beforeend', `<img src="${img(p)}" draggable="false" alt="">`);
-    b.appendChild(d);
+  const check = !editing && game.in_check();
+  for (const n in cells){
+    const cell = cells[n], p = editing ? ed[n] : game.get(n), t = targets.find(m => m.to === n);
+    let cls = cell.base;
+    if (last && (n === last.from || n === last.to)) cls += ' last';
+    if (n === selected) cls += ' sel';
+    if (t) cls += p || t.flags.includes('e') ? ' cap' : ' dot';
+    if (check && p && p.type === 'k' && p.color === game.turn()) cls += ' check';
+    if (cell.d.className !== cls) cell.d.className = cls;
+    const src = p ? img(p) : '';
+    if (cell.src !== src){ cell.src = src; if (src) cell.im.src = src; cell.im.style.visibility = src ? 'visible' : 'hidden'; }
+    cell.im.classList.toggle('ghost', n === dragFrom);
   }
   $('#evalbar').classList.toggle('flip', ori() === 'b');
   document.body.className = 'v-' + view;
@@ -307,6 +347,24 @@ function render(){
   document.querySelectorAll('#palette .tool').forEach(x => x.classList.toggle('on', x.dataset.tool === edTool));
   renderMoves();
   drawArrows();
+  clearTimeout(saveTimer); saveTimer = setTimeout(saveState, 400);
+}
+
+// iOS closes home-screen apps in the background; keep the game and the puzzle so a restart continues where you were
+let saveTimer = 0;
+function saveState(){
+  try {
+    localStorage.setItem('cm-game', JSON.stringify({start:playGame.header().FEN || null, moves:playGame.history()}));
+    localStorage.setItem('cm-puzzle', JSON.stringify({ed, edTurn}));
+  } catch (e) {}
+}
+function loadState(){
+  try {
+    const g = JSON.parse(localStorage.getItem('cm-game') || 'null');
+    if (g){ if (g.start) playGame.load(g.start); for (const m of g.moves) if (!playGame.move(m)) break; }
+    const p = JSON.parse(localStorage.getItem('cm-puzzle') || 'null');
+    if (p && p.ed){ ed = p.ed; edTurn = p.edTurn === 'b' ? 'b' : 'w'; }
+  } catch (e) {}
 }
 
 function renderMoves(){
@@ -668,7 +726,7 @@ function numbered(fen, pv, cur){
 }
 function setBar(l){
   const pct = l.type === 'mate' ? (l.val > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-.0035 * l.val)) - 1);
-  $('#evalbar .fill').style.height = pct + '%';
+  $('#evalbar').style.setProperty('--eval', pct + '%'); // height when vertical, width when horizontal (phone upright)
   $('#evaltxt').textContent = l.type === 'mate' ? 'M' + Math.abs(l.val) : Math.abs(l.val / 100).toFixed(1);
   $('#evalbar').classList.toggle('black', pct < 50);
 }
@@ -785,7 +843,7 @@ addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 'f'){ me = me === 'w' ? 'b' : 'w'; localStorage.setItem('cm-side', me); render(); analyse(); }
 });
 
-render(); showAnalysis(); startEngine();
+loadState(); render(); showAnalysis(); startEngine();
 function hideSplash(){ // fade out, then remove so its loading animation stops
   const s = $('#splash'); if (!s) return;
   s.classList.add('hide'); setTimeout(() => s.remove(), 500);
