@@ -145,6 +145,8 @@ body.v-edit #best{display:none}
 .edrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .btn.primary{background:var(--best);color:#1d1404;border-color:transparent;font-weight:800;font-size:16px;padding:12px 0;display:block;width:100%;box-sizing:border-box;margin-top:12px}
 .btn.primary:hover{background:#ffbd4a}
+#fixbtn{display:none;width:100%;box-sizing:border-box;margin-top:10px;padding:9px 0;font-size:13px;color:var(--muted)}
+#fixbtn.cancel{color:var(--text);border-color:rgba(255,173,31,.45)}
 #ederr{color:var(--opp);font-size:13px;margin-top:10px;min-height:18px}
 #turnsel{margin-top:8px}
 .sol{font-size:15px;line-height:2;margin-top:10px}
@@ -258,6 +260,7 @@ img{-webkit-user-drag:none}
     <div class="label" id="bestlabel">Bester Zug</div>
     <div class="row"><div id="bestmove">–</div><div id="bestscore">0.0</div></div>
     <div id="bestnote"></div>
+    <button class="btn" id="fixbtn"></button>
     <div id="depth"><div></div></div>
     <div id="lines"></div>
   </div>
@@ -387,10 +390,17 @@ function squareAt(x, y){
 }
 $('#board').addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
-  const sq = e.target.closest('.sq')?.dataset.sq; if (!sq) return;
+  let sq = e.target.closest('.sq')?.dataset.sq; if (!sq) return;
   if (view === 'edit') return editDown(e, sq);
   if (view === 'solve') return; // the solution is stepped with the buttons
-  const p = game.get(sq);
+  let p = game.get(sq);
+  if (p && p.color === me && game.turn() !== me && justPlayed()){
+    // grabbed your own piece right after the app moved it: take that move back and let you play yours
+    const last = game.history({verbose:true}).pop();
+    enterFix();
+    if (sq === last.to) sq = last.from; // picked up the piece the app had just moved
+    p = game.get(sq);
+  }
   if (selected && sq !== selected && game.moves({square:selected, verbose:true}).some(m => m.to === sq)) return tryMove(selected, sq);
   if (!p || p.color !== game.turn() || game.game_over()){ selected = null; return render(); }
   selected = sq; dragFrom = sq; moved = false; render();
@@ -422,8 +432,23 @@ function tryMove(from, to){
   doMove({from, to});
 }
 function doMove(m, auto){
-  game.move(m); redo = []; if (!auto) played = null; render(); analyse();
+  game.move(m); redo = []; fixing = null; if (!auto) played = null; render(); analyse();
 }
+// "Zug ändern": undo the app's automatic move; your next move on the board replaces it (no new auto-move)
+let fixing = null;
+function enterFix(){
+  if (!justPlayed()) return;
+  fixing = {m:game.undo(), played};
+  played = null; selected = null;
+  render(); showAnalysis();
+}
+function cancelFix(){
+  if (!fixing) return;
+  game.move(fixing.m); played = fixing.played; fixing = null; selected = null;
+  render(); showAnalysis();
+}
+$('#fixbtn').onclick = () => fixing ? cancelFix() : enterFix();
+function dropFix(){ if (fixing){ playGame.move(fixing.m); played = fixing.played; fixing = null; } } // leaving the screen keeps the app's move
 function askPromo(from, to){
   const c = game.turn(), box = $('#promo .box');
   box.innerHTML = ['q','r','b','n'].map(t => `<img src="pieces/${c}${t}.png" data-t="${t}" alt="">`).join('');
@@ -620,7 +645,7 @@ function analyse(){
   pending = null;
   if (searching) engine.postMessage('stop'); // new search starts once the old one reports bestmove
   // opponent's moves come from you: nothing to compute; puzzles are solved for whoever is to move
-  if (game.game_over() || view === 'edit' || (view === 'play' && game.turn() !== me)) return;
+  if (game.game_over() || view === 'edit' || (view === 'play' && (game.turn() !== me || fixing))) return;
   if (searching) pending = game.fen(); else go(game.fen());
 }
 // plays your side's move automatically and keeps a snapshot of the analysis for the card
@@ -662,8 +687,10 @@ function pvSan(pv, n){
   }
   return sanCache.get(k);
 }
+function fixBtn(text, cancel){ const b = $('#fixbtn'); b.textContent = text; b.classList.toggle('cancel', cancel); b.style.display = 'block'; }
 function showAnalysis(){
   drawArrows();
+  $('#fixbtn').style.display = 'none';
   const best = $('#best'), mine = game.turn() === me;
   best.className = 'card ' + (mine ? 'mine' : 'opp');
   if (game.game_over()){
@@ -698,10 +725,20 @@ function showAnalysis(){
     $('#bestmove').innerHTML = p ? p.move : '–';
     $('#bestscore').textContent = p ? p.score : '';
     $('#bestnote').textContent = (p && p.note ? p.note + ' ' : '') + 'Dann den Zug deines Gegners hier eingeben.';
+    if (p) fixBtn('✎ Anders gezogen? Zug ändern', false);
     $('#lines').innerHTML = p ? p.html : '';
     $('#depth div').style.width = p ? '100%' : '0';
     if (p && p.l) setBar(p.l);
     return;
+  }
+  if (fixing){ // you replace the app's move with the one you really played
+    best.className = 'card mine';
+    $('#bestlabel').textContent = 'Zug ändern';
+    $('#bestmove').textContent = '✎';
+    $('#bestscore').textContent = '';
+    $('#bestnote').textContent = 'Zieh deine Figur so, wie du in deiner Partie wirklich gezogen hast.';
+    $('#lines').innerHTML = ''; $('#depth div').style.width = '0';
+    return fixBtn('Abbrechen – Zug von Chess Master behalten', true);
   }
   // your turn: the engine thinks briefly, then moves by itself (no flickering suggestions meanwhile)
   $('#bestlabel').textContent = MODES[mode].name;
@@ -737,20 +774,20 @@ function undo(){ // also takes back your automatic reply, so you can re-enter th
   let m = game.undo(); if (!m) return;
   redo.push(m);
   if (game.turn() === me && (m = game.undo())) redo.push(m);
-  played = null; selected = null; render(); analyse();
+  played = null; fixing = null; selected = null; render(); analyse();
 }
-function redoMove(){ if (view !== 'play') return; const m = redo.pop(); if (m){ game.move(m); played = null; selected = null; render(); analyse(); } }
+function redoMove(){ if (view !== 'play') return; const m = redo.pop(); if (m){ game.move(m); played = null; fixing = null; selected = null; render(); analyse(); } }
 function playBest(){ // "Sofort": stop thinking and move now
   if (view === 'play' && game.turn() === me && !game.game_over() && depth >= MIN_SHOW_DEPTH) autoPlay();
 }
 $('#modesel').onclick = e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; localStorage.setItem('cm-mode', mode); render(); analyse(); };
 $('#undo').onclick = undo; $('#redo').onclick = redoMove; $('#play').onclick = playBest;
-$('#reset').onclick = () => { game.reset(); redo = []; played = null; selected = null; render(); analyse(); };
-$('#sidesel').onclick = e => { const b = e.target.closest('button'); if (!b) return; me = b.dataset.c; localStorage.setItem('cm-side', me); render(); analyse(); };
+$('#reset').onclick = () => { game.reset(); redo = []; played = null; fixing = null; selected = null; render(); analyse(); };
+$('#sidesel').onclick = e => { const b = e.target.closest('button'); if (!b) return; dropFix(); me = b.dataset.c; localStorage.setItem('cm-side', me); render(); analyse(); };
 $('#loadfen').onclick = () => {
   const f = $('#fen').value.trim();
   if (!game.validate_fen(f).valid){ $('#fen').style.borderColor = 'var(--opp)'; return; }
-  $('#fen').style.borderColor = ''; game.load(f); redo = []; played = null; selected = null; render(); analyse();
+  $('#fen').style.borderColor = ''; game.load(f); redo = []; played = null; fixing = null; selected = null; render(); analyse();
 };
 /* ---------- puzzle: set up a position, solve it, step through the solution ---------- */
 const TOOLS = ['wk','wq','wr','wb','wn','wp','x','bk','bq','br','bb','bn','bp','hand'];
@@ -794,6 +831,7 @@ function edProblem(fen){
   return null;
 }
 function setView(v){
+  dropFix();
   view = v; selected = null; dragFrom = null;
   if (v === 'play') game = playGame;
   render(); analyse(); // also stops a running search when nothing needs computing
@@ -840,7 +878,8 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') undo();
   else if (e.key === 'ArrowRight') redoMove();
   else if (e.key === ' '){ e.preventDefault(); playBest(); }
-  else if (e.key.toLowerCase() === 'f'){ me = me === 'w' ? 'b' : 'w'; localStorage.setItem('cm-side', me); render(); analyse(); }
+  else if (e.key === 'Escape') cancelFix();
+  else if (e.key.toLowerCase() === 'f'){ dropFix(); me = me === 'w' ? 'b' : 'w'; localStorage.setItem('cm-side', me); render(); analyse(); }
 });
 
 loadState(); render(); showAnalysis(); startEngine();
