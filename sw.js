@@ -1,5 +1,5 @@
 // Offline support for the phone app: network first (so updates arrive), cached copy when offline.
-const CACHE = 'chess-master-v1';
+const CACHE = 'chess-master-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'lib/chess.min.js', 'wasm/stockfish.js', 'wasm/stockfish.wasm',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['p', 'n', 'b', 'r', 'q', 'k'].flatMap(t => ['w', 'b'].map(c => `pieces/${c}${t}.png`))];
