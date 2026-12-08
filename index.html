@@ -149,6 +149,29 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .sol .cur{background:rgba(255,180,46,.18);color:var(--accent);font-weight:700}
 .sol .done{color:var(--dim)}
 
+/* ---------- move ratings ---------- */
+:root{--c-best:#81b64c; --c-good:#95b776; --c-inacc:#f0c15c; --c-mistake:#e58f2a; --c-blunder:#d9423a}
+.badge{position:absolute;top:3%;right:3%;width:36%;height:36%;border-radius:50%;z-index:6;display:none;align-items:center;justify-content:center;
+  font-weight:800;font-size:calc(var(--board)/40);color:#fff;letter-spacing:-.5px;box-shadow:0 2px 6px rgba(0,0,0,.35);pointer-events:none}
+.badge.on{display:flex}
+.badge.best,.mk.best{background:var(--c-best)} .badge.inacc,.mk.inacc{background:var(--c-inacc)}
+.badge.mistake,.mk.mistake{background:var(--c-mistake)} .badge.blunder,.mk.blunder{background:var(--c-blunder)}
+.mk{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 3px;border-radius:9px;font-size:10.5px;font-weight:800;color:#fff;margin-left:2px;align-self:center}
+.chip.blunder{box-shadow:inset 0 0 0 1px rgba(217,66,58,.55)}
+.ins{display:flex;flex-direction:column;gap:8px;margin-top:2px}
+.insrow{display:flex;flex-direction:column;gap:5px}
+.inslabel{font-size:11.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--dim)}
+.mvs{display:flex;flex-wrap:wrap;gap:5px}
+.mv{padding:4px 9px;border-radius:8px;font-size:14px;font-weight:700}
+.mv.good{background:rgba(129,182,76,.16);color:#a5d27a}
+.mv.bad{background:rgba(217,66,58,.16);color:#f07a72}
+.pend{color:var(--dim);font-size:13px}
+.rated{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--surface2);font-size:14px;font-weight:600;margin-bottom:10px}
+.rated b{display:grid;place-items:center;min-width:24px;height:24px;border-radius:12px;color:#fff;font-size:12px}
+.rated.best b{background:var(--c-best)} .rated.good b{background:var(--c-good)} .rated.inacc b{background:var(--c-inacc)}
+.rated.mistake b{background:var(--c-mistake)} .rated.blunder b{background:var(--c-blunder)}
+.rated.blunder{box-shadow:inset 0 0 0 1px rgba(217,66,58,.5)}
+
 /* ---------- move list: tap a move to change it ---------- */
 .mhead{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);font-weight:600;margin-bottom:8px}
 #movelist{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;min-height:34px}
@@ -395,8 +418,9 @@ function buildBoard(){
     if (r === 7) d.insertAdjacentHTML('beforeend', `<span class="coord f">${n[0]}</span>`);
     if (c === 0) d.insertAdjacentHTML('beforeend', `<span class="coord r">${n[1]}</span>`);
     im.draggable = false; im.alt = ''; im.style.visibility = 'hidden';
-    d.appendChild(im); b.appendChild(d);
-    cells[n] = {d, im, src:'', base:'sq ' + ((c + r) % 2 ? 'd' : 'l')};
+    const bd = document.createElement('span'); bd.className = 'badge';
+    d.append(im, bd); b.appendChild(d);
+    cells[n] = {d, im, bd, src:'', base:'sq ' + ((c + r) % 2 ? 'd' : 'l')};
   }
   cellsOri = ori();
 }
@@ -429,6 +453,7 @@ function render(){
   $('#redo').disabled = !redo.length || !!editPly;
   renderPlayers();
   renderMoves();
+  updateBadges();
   drawArrows();
   clearTimeout(saveTimer); saveTimer = setTimeout(saveState, 400);
 }
@@ -477,14 +502,15 @@ function renderMoves(){
   if (view !== 'play') return;
   const start = (playGame.header().FEN || 'x w - - 0 1').split(' ');
   const blackFirst = start[1] === 'b', startNo = +start[5] || 1;
-  const sans = game.history(), tail = editPly ? editPly.tail.map(m => m.san) : [];
+  const pd = plyData(), sans = pd.moves.map(m => m.san), tail = editPly ? editPly.tail.map(m => m.san) : [];
   const all = [...sans, ...(editPly ? ['✎'] : []), ...tail];
   let html = '';
   all.forEach((san, i) => {
     const white = (i % 2 === 0) !== blackFirst, no = startNo + Math.floor((i + (blackFirst ? 1 : 0)) / 2);
     const num = white ? `<i>${no}.</i>` : i === 0 ? `<i>${no}…</i>` : '';
     const cls = editPly ? (i === sans.length ? 'editing' : i > sans.length ? 'tail' : '') : (i === sans.length - 1 ? 'cur' : '');
-    html += `<button class="chip ${cls}" ${i < sans.length ? `data-ply="${i}"` : ''}>${num}${san === '✎' ? '✎' : de(san)}</button>`;
+    const rate = i < sans.length && plyClass(pd, i), mark = rate && rate !== 'good' ? `<b class="mk ${rate}">${CLS[rate].sym}</b>` : '';
+    html += `<button class="chip ${cls} ${rate || ''}" ${i < sans.length ? `data-ply="${i}"` : ''}>${num}${san === '✎' ? '✎' : de(san)}${mark}</button>`;
   });
   const el = $('#movelist');
   if (el.innerHTML !== html){ el.innerHTML = html; el.scrollLeft = el.scrollWidth; $('#panel').scrollTop = $('#panel').scrollHeight; }
@@ -757,7 +783,12 @@ function onEngine(msg){
   if (!ready) return; // output of a search left over from a previous window
   if (msg.startsWith('bestmove')){
     searching = false;
-    if (pending){ const f = pending; pending = null; return go(f); }
+    if (pending){ const j = pending; pending = null; return start(j); }
+    if (phase === 'scan'){ // finished looking at all moves of one position: keep it, then the next queued position
+      scans[searchFen] = {lines:scanBuf.filter(Boolean), depth:scanDepth};
+      if (scanQueue.length) start(scanQueue.shift()); else status(SF + ' · bereit');
+      return refreshInsights();
+    }
     if (view === 'solve'){ status(SF + ' · bereit'); if (searchFen === game.fen() && !solution) finishSolve(); return; }
     // phase 2: let the engine look properly at the sacrifice moves it would never pick itself
     const here = view === 'play' && !editPly && searchFen === game.fen() && game.turn() === me && !game.game_over();
@@ -768,25 +799,47 @@ function onEngine(msg){
     return;
   }
   // bound scores come from aborted aspiration windows: their PV is unreliable
-  if (pending || searchFen !== game.fen() || !msg.startsWith('info') || !msg.includes(' pv ') || /bound /.test(msg)) return;
+  if (pending || (phase !== 'scan' && searchFen !== game.fen()) || !msg.startsWith('info') || !msg.includes(' pv ') || /bound /.test(msg)) return;
   const g = k => { const m = msg.match(new RegExp(' ' + k + ' (\\S+)')); return m && m[1]; };
   const mpv = +(g('multipv') || 1), d = +g('depth');
   const sc = msg.match(/score (cp|mate) (-?\d+)/); if (!sc) return;
   const sign = searchFen.split(' ')[1] === 'w' ? 1 : -1; // engine scores side to move -> convert to White's view
   const line = {depth:d, type:sc[1], val:+sc[2] * sign, pv:msg.split(' pv ')[1].trim().split(' ')};
-  if (phase === 2) extra[mpv] = line;
+  if (mpv === 1 && phase !== 2) noteEval(searchFen, line);
+  if (phase === 'scan'){ scanBuf[mpv] = line; if (mpv === 1) scanDepth = d; }
+  else if (phase === 2) extra[mpv] = line;
   else { lines[mpv] = line; if (mpv === 1) depth = d; }
-  if (!frame) frame = setTimeout(() => { frame = 0; showAnalysis(); }, 150); // engine sends hundreds of lines/s
+  if (!frame) frame = setTimeout(() => { frame = 0; phase === 'scan' ? refreshInsights() : showAnalysis(); }, phase === 'scan' ? 400 : 150); // engine sends hundreds of lines/s
 }
 let frame = 0;
 function analyse(){
   lines = []; extra = []; depth = 0; showAnalysis();
   if (!engine || !ready) return;
-  pending = null;
+  pending = null; scanQueue = [];
   if (searching) engine.postMessage('stop'); // new search starts once the old one reports bestmove
-  // opponent's moves come from you: nothing to compute; puzzles are solved for whoever is to move
-  if (game.game_over() || view === 'edit' || (view === 'play' && (game.turn() !== me || editPly))) return;
-  if (searching) pending = game.fen(); else go(game.fen());
+  if (game.game_over() || view === 'edit' || (view === 'play' && editPly)) return;
+  let job;
+  if (view === 'solve' || game.turn() === me) job = {fen:game.fen()}; // puzzles: whoever is to move; your turn: think, then move
+  else { // opponent to move (you enter it): meanwhile rate all his moves, then all moves you had before the app's move
+    job = {fen:game.fen(), scan:true};
+    const pd = plyData(), n = pd.moves.length;
+    if (n && pd.moves[n - 1].color === me && !scans[pd.fens[n - 1]]) scanQueue.push({fen:pd.fens[n - 1], scan:true});
+    if (scans[job.fen]) job = scanQueue.shift();
+    if (!job) return refreshInsights();
+  }
+  if (searching) pending = job; else start(job);
+}
+const start = j => j.scan ? goScan(j.fen) : go(j.fen);
+// "scan": MultiPV over (nearly) every legal move -> good moves and blunders for that position
+let scans = {}, scanQueue = [], scanBuf = [], scanDepth = 0;
+const SCAN_MS = NATIVE ? 1200 : 2500, SCAN_PV = 250; // every legal move: the blunders are exactly the worst lines
+function goScan(fen){
+  searchFen = fen; phase = 'scan'; scanBuf = []; scanDepth = 0;
+  const pv = Math.max(1, Math.min(new Chess(fen).moves().length, SCAN_PV)), cmds = [];
+  if (pv !== sentPV){ cmds.push('setoption name MultiPV value ' + pv); sentPV = pv; }
+  cmds.push('position fen ' + fen, `go movetime ${SCAN_MS}`);
+  engine.postMessage(cmds.join('\n'));
+  searching = true; status(SF + ' · bewertet Züge …');
 }
 // plays your side's move automatically and keeps a snapshot of the analysis for the card
 let played = null;
@@ -814,6 +867,81 @@ function go(fen, sacs){ // sacs given = phase 2 (search only those moves)
   engine.postMessage(cmds.join('\n')); // one request instead of three round trips
   searching = true; status(SF + (sacs ? ' · prüft Opfer …' : ' · rechnet …'));
 }
+
+/* ---------- move ratings: compare a position's best eval with the eval after the move actually played ---------- */
+let evals = {}; // fen -> deepest best line seen {val (White's view), type, depth, best}
+function noteEval(fen, l){
+  const e = evals[fen];
+  if (!e || l.depth >= e.depth) evals[fen] = {val:l.val, type:l.type, depth:l.depth, best:l.pv[0]};
+}
+const CLS_DEPTH = NATIVE ? 10 : 7;
+const CLS = {
+  best:{sym:'★', name:'Bester Zug'}, good:{sym:'✓', name:'Guter Zug'}, inacc:{sym:'?!', name:'Ungenau'},
+  mistake:{sym:'?', name:'Fehler'}, blunder:{sym:'??', name:'Blunder'},
+};
+const cpOf = e => e.type === 'mate' ? Math.sign(e.val) * (10000 - Math.abs(e.val) * 10) : e.val;
+const wpW = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1); // White's winning chance in % (lichess curve)
+// lost winning chance -> class; this keeps "+9 instead of +12" from counting as a blunder while "+1 to -3" does
+function lossClass(loss, isBest){ return loss >= 25 ? 'blunder' : loss >= 14 ? 'mistake' : loss >= 7 ? 'inacc' : isBest ? 'best' : 'good'; }
+function classify(fenB, fenA, u, color){
+  const b = evals[fenB];
+  if (!b || b.depth < CLS_DEPTH) return null;
+  let wa, a = evals[fenA];
+  if (a && a.depth >= CLS_DEPTH) wa = wpW(cpOf(a));
+  else if (fenA === playGame.fen() && playGame.game_over()) wa = playGame.in_checkmate() ? (playGame.turn() === 'w' ? 0 : 100) : 50; // final position: no search
+  else return null;
+  let wb = wpW(cpOf(b));
+  if (color === 'b'){ wb = 100 - wb; wa = 100 - wa; }
+  return lossClass(wb - wa, u === b.best);
+}
+// FEN before/after every ply of your game (rebuilt only for the moves that changed)
+let plyMemo = {sig:null, start:'', fens:[], moves:[]};
+function plyData(){
+  const moves = playGame.history({verbose:true}), start = playGame.header().FEN || new Chess().fen();
+  const key = m => m.from + m.to + (m.promotion || ''), sig = start + moves.map(key).join(',');
+  if (sig === plyMemo.sig) return plyMemo;
+  let i = 0;
+  if (plyMemo.start === start) while (i < moves.length && i < plyMemo.moves.length && key(moves[i]) === key(plyMemo.moves[i])) i++;
+  const fens = plyMemo.start === start ? plyMemo.fens.slice(0, i + 1) : [start], t = new Chess(fens[i]);
+  for (let j = i; j < moves.length; j++){ t.move({from:moves[j].from, to:moves[j].to, promotion:moves[j].promotion}); fens.push(t.fen()); }
+  return plyMemo = {sig, start, fens, moves};
+}
+const plyClass = (pd, i) => classify(pd.fens[i], pd.fens[i + 1], pd.moves[i].from + pd.moves[i].to + (pd.moves[i].promotion || ''), pd.moves[i].color);
+// a scanned position split into the mover's good moves and his blunders (tempting ones first: captures and checks)
+function splitScan(fen){
+  const s = scans[fen] || (phase === 'scan' && searchFen === fen ? {lines:scanBuf.filter(Boolean), depth:scanDepth} : null);
+  if (!s || !s.lines.length || s.depth < CLS_DEPTH - 2) return null;
+  const sgn = fen.split(' ')[1] === 'w' ? 1 : -1, wp = l => { const p = wpW(cpOf(l)); return sgn > 0 ? p : 100 - p; };
+  const top = wp(s.lines[0]), bd = boardOfFen(fen), good = [], bad = [];
+  for (const l of s.lines){
+    const u = l.pv[0], loss = top - wp(l), [r, c] = sq(u.slice(2, 4)), item = {u, loss, cap:!!bd[r][c]};
+    if (loss < 5 && good.length < 3) good.push(item);
+    else if (loss >= 25) bad.push(item);
+  }
+  bad.sort((a, b) => b.cap - a.cap || b.loss - a.loss); // tempting captures first
+  const named = xs => xs.map(x => sanOf(fen, x.u)).filter(Boolean);
+  return {good:named(good), bad:named(bad.slice(0, 4)), done:!!scans[fen]};
+}
+// chess.js needs ~4 ms per move: board arrays and move names are worked out once per position and kept
+const fenBoards = new Map(), sanNames = new Map();
+function boardOfFen(fen){ if (!fenBoards.has(fen)){ if (fenBoards.size > 500) fenBoards.clear(); fenBoards.set(fen, new Chess(fen).board()); } return fenBoards.get(fen); }
+function sanOf(fen, u){
+  const k = fen + u;
+  if (!sanNames.has(k)){ if (sanNames.size > 5000) sanNames.clear(); const m = new Chess(fen).move(uci(u)); sanNames.set(k, m ? de(m.san) : ''); }
+  return sanNames.get(k);
+}
+function updateBadges(){ // rating badge on the target square of the last two moves
+  if (!cells) return;
+  for (const n in cells) cells[n].bd.className = 'badge';
+  if (view !== 'play' || editPly) return;
+  const pd = plyData(), n = pd.moves.length, rank = {best:1, inacc:2, mistake:3, blunder:4}, shown = {};
+  for (let i = Math.max(0, n - 2); i < n; i++){
+    const c = plyClass(pd, i), to = pd.moves[i].to;
+    if (!rank[c] || rank[c] <= (rank[shown[to]] || 0)) continue; // same square twice (e.g. Dg5, Sxg5): the bigger news wins
+    shown[to] = c; cells[to].bd.className = 'badge on ' + c; cells[to].bd.textContent = CLS[c].sym;
+  }
+}
+function refreshInsights(){ renderMoves(); updateBadges(); showAnalysis(); }
 
 const fmt = l => l.type === 'mate' ? (l.val > 0 ? '+M' : '-M') + Math.abs(l.val) : (l.val > 0 ? '+' : '') + (l.val / 100).toFixed(2);
 const sanCache = new Map();
@@ -867,9 +995,25 @@ function showAnalysis(){
     return hintBtn('Abbrechen', true);
   }
   if (!mine){ // waiting for your opponent's move; show the move that was just played for you
-    const p = justPlayed() && played;
+    const p = justPlayed() && played, pd = plyData(), n = pd.moves.length;
+    // rating of the latest moves: the opponent's (did he blunder?) and yours if you entered it yourself
+    let rated = '';
+    for (let i = n - 1; i >= Math.max(0, n - 2); i--){
+      const mv = pd.moves[i], c = plyClass(pd, i), his = mv.color !== me;
+      if (!c || (!his && p)) continue;
+      if (his && (c === 'good' || c === 'best')) continue; // only worth a line when he slipped
+      rated += `<div class="rated ${c}"><b>${CLS[c].sym}</b>${his ? 'Gegner' : 'Dein Zug'}: ${de(mv.san)} – ${CLS[c].name}${his && c === 'blunder' ? '! Jetzt kannst du gewinnen.' : '.'}</div>`;
+      if (his) break;
+    }
+    // while you enter his move the engine rates all of his options, and the ones you had before the app's move
+    const opp = splitScan(game.fen()), yours = p && n ? splitScan(pd.fens[n - 1]) : null;
+    const row = (kind, label, xs, none) => `<div class="insrow"><span class="inslabel">${label}</span><span class="mvs">`
+      + (!xs ? '<span class="pend">wird bewertet …</span>' : xs.length ? xs.map(s => `<span class="mv ${kind}">${s}</span>`).join('') : `<span class="pend">${none}</span>`) + '</span></div>';
+    const ins = rated + '<div class="ins">' + row('good', 'Gut für Gegner', opp && opp.good, '–')
+      + row('bad', 'Blunder für Gegner', opp && opp.bad, opp && opp.done ? 'keine leichten Blunder' : 'wird bewertet …')
+      + (p ? row('bad', 'Blunder für dich wären', yours && yours.bad, yours && yours.done ? 'keine' : 'wird bewertet …') : '') + '</div>';
     card(p ? 'mine' : '', p ? 'Zieh jetzt auf deinem Brett' : 'Gegner am Zug', p ? p.move : '<span class="wait">Gegnerzug eingeben</span>', p ? p.score : '',
-      p ? (p.note ? p.note + ' ' : '') + 'Dann den Zug deines Gegners hier eingeben.' : 'Zieh die Figur deines Gegners so, wie er gespielt hat.', p ? p.html : '', p ? 100 : 0);
+      p ? (p.note ? p.note + ' ' : '') + 'Dann den Zug deines Gegners hier eingeben.' : 'Zieh die Figur deines Gegners so, wie er gespielt hat.', ins, p ? 100 : 0);
     if (p){ hintBtn('✎  Anders gezogen? Zug ändern', false); if (p.l) setBar(p.l); }
     return;
   }
