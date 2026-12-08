@@ -41,244 +41,322 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chess Master">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0f1114">
+<meta name="theme-color" content="#161512">
 <script src="lib/chess.min.js"></script>
 <style>
 :root{
-  --bg:#0f1114; --panel:#171a1f; --panel2:#1d2127; --line:#2a2f37; --text:#e9ebee; --muted:#8b929c;
-  --light:#ebecd0; --dark:#739552; --best:#ffad1f; --opp:#ef5b5b; --sel:rgba(255,214,0,.45); --last:rgba(255,214,0,.32);
-  --board:min(calc(100vh - 56px), calc(100vw - 470px));
+  --bg:#161512; --surface:#211f1c; --surface2:#2b2926; --raise:#3a3733; --line:rgba(255,255,255,.07);
+  --text:#f3f1ec; --muted:#a39f98; --dim:#6f6b65; --accent:#ffb42e; --bad:#e5574d;
+  --light:#ebecd0; --dark:#739552; --sel:rgba(255,213,0,.5); --last:rgba(255,213,0,.36);
+  --vh:100vh; --sl:env(safe-area-inset-left); --sr:env(safe-area-inset-right); --st:env(safe-area-inset-top); --sb:env(safe-area-inset-bottom);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif;
+  /* phone upright: full width minus margins, but always leave room for the move card and the bottom bar */
+  --board:min(calc(100vw - 32px - var(--sl) - var(--sr)), calc(var(--vh) - var(--st) - var(--sb) - 330px), 620px);
 }
-*{box-sizing:border-box}
-html,body{margin:0;height:100%}
-body{background:radial-gradient(1200px 700px at 30% 20%,#1a1f26 0%,var(--bg) 60%);color:var(--text);
-  font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;
-  gap:22px;padding:28px;user-select:none;overflow:hidden}
-/* eval bar */
-#evalbar{width:26px;height:var(--board);border-radius:8px;overflow:hidden;background:#2b2b2b;position:relative;
-  box-shadow:0 10px 40px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.05);display:flex;flex-direction:column}
-#evalbar .fill{background:#f2f2f2;height:var(--eval,50%);transition:height .5s cubic-bezier(.2,.8,.2,1);margin-top:auto}
-#evalbar.flip{flex-direction:column-reverse}
-#evalbar.flip .fill{margin-top:0;margin-bottom:auto}
-#evaltxt{position:absolute;left:0;right:0;text-align:center;font-size:10px;font-weight:700;bottom:6px;color:#333}
-#evalbar.black #evaltxt{bottom:auto;top:6px;color:#ddd}
-#evalbar.flip #evaltxt{bottom:auto;top:6px}
-#evalbar.flip.black #evaltxt{top:auto;bottom:6px}
-/* board */
-#wrap{position:relative;width:var(--board);height:var(--board);border-radius:10px;overflow:hidden;
-  box-shadow:0 20px 60px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.04)}
-#board{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);width:100%;height:100%}
+@supports (height:100dvh){ :root{--vh:100dvh} } /* real visible height on iOS */
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);height:100%;overscroll-behavior:none}
+body{min-height:100%;background:var(--bg);color:var(--text);font:15px/1.4 var(--font);-webkit-font-smoothing:antialiased;
+  user-select:none;-webkit-user-select:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;touch-action:manipulation}
+img{-webkit-user-drag:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- layout (phone upright = default) ---------- */
+#app{display:flex;flex-direction:column;min-height:var(--vh);padding:var(--st) var(--sr) 0 var(--sl)}
+#top{display:flex;align-items:center;gap:10px;height:54px;padding:0 16px}
+.brand{display:flex;align-items:center;gap:9px;flex:1;min-width:0;font-weight:700;font-size:17px}
+.brand img{width:28px;height:28px;border-radius:8px}
+#viewsel{display:flex;background:var(--surface);border-radius:11px;padding:3px}
+#viewsel button{padding:7px 14px;border-radius:8px;font-size:14px;font-weight:600;color:var(--muted);transition:background .15s,color .15s}
+#viewsel button.on{background:var(--raise);color:var(--text)}
+.iconbtn{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:var(--surface);color:var(--muted)}
+.iconbtn svg{width:20px;height:20px}
+#stage{flex:1;display:flex;flex-direction:column;align-items:center;gap:12px;padding:2px 16px calc(96px + var(--sb))}
+#boardcol{width:var(--board);display:flex;flex-direction:column;gap:6px}
+#boardrow{display:flex;flex-direction:column;gap:6px}
+#panel{width:var(--board);display:flex;flex-direction:column;gap:12px}
+
+/* ---------- players above / below the board ---------- */
+.player{display:flex;align-items:center;gap:8px;height:30px;font-size:14px;min-width:0}
+.player b{font-weight:700}
+.player .sub{color:var(--dim);font-size:13px}
+.pdot{width:13px;height:13px;border-radius:4px;flex:none;border:1.5px solid rgba(255,255,255,.2);transition:box-shadow .2s}
+.pdot.w{background:#f2f0ea} .pdot.b{background:#2f2c29}
+.player.turn .pdot{border-color:var(--accent);box-shadow:0 0 0 3px rgba(255,180,46,.3)}
+.caps{display:flex;align-items:center;margin-left:4px;min-width:0;overflow:hidden}
+.caps img{width:19px;height:19px;margin-right:-6px;flex:none}
+.adv{color:var(--muted);font-size:13px;font-weight:600;margin-left:9px}
+.stylechip{margin-left:auto;flex:none;font-size:12px;font-weight:700;color:var(--accent);background:rgba(255,180,46,.12);padding:5px 10px;border-radius:999px}
+
+/* ---------- eval bar (thin and horizontal on the phone) ---------- */
+#evalbar{width:100%;height:6px;border-radius:3px;overflow:hidden;background:#3c3935;display:flex;flex-direction:row;position:relative}
+#evalbar .fill{background:#f2f0ea;width:var(--eval,50%);transition:width .5s cubic-bezier(.2,.8,.2,1)}
+#evalbar.flip{flex-direction:row-reverse}
+#evaltxt{display:none}
+
+/* ---------- board ---------- */
+#wrap{position:relative;width:var(--board);height:var(--board);border-radius:8px;overflow:hidden;box-shadow:0 12px 36px rgba(0,0,0,.45)}
+#board{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);width:100%;height:100%;touch-action:none}
 .sq{position:relative}
 .sq.l{background:var(--light)} .sq.d{background:var(--dark)}
 .sq.last::before,.sq.sel::before{content:"";position:absolute;inset:0;background:var(--last)}
 .sq.sel::before{background:var(--sel)}
 .sq.check{background:radial-gradient(circle,#ff3b3b 0%,rgba(255,59,59,.6) 35%,transparent 72%),var(--sqc)}
 .sq.l.check{--sqc:var(--light)} .sq.d.check{--sqc:var(--dark)}
-.sq .coord{position:absolute;font-size:calc(var(--board)/58);font-weight:700;pointer-events:none}
-.sq .f{right:4%;bottom:2%} .sq .r{left:4%;top:2%}
+.sq .coord{position:absolute;font-size:calc(var(--board)/50);font-weight:700;pointer-events:none;line-height:1}
+.sq .f{right:5%;bottom:4%} .sq .r{left:5%;top:4%}
 .sq.l .coord{color:var(--dark)} .sq.d .coord{color:var(--light)}
 .sq img{position:absolute;inset:0;width:100%;height:100%;cursor:grab;z-index:1}
 .sq img.ghost{opacity:.25}
-.sq.dot::after{content:"";position:absolute;left:36%;top:36%;width:28%;height:28%;border-radius:50%;background:rgba(0,0,0,.16);z-index:2;pointer-events:none}
-.sq.cap::after{content:"";position:absolute;inset:4%;border-radius:50%;border:calc(var(--board)/110) solid rgba(0,0,0,.16);z-index:2;pointer-events:none}
-#drag{position:fixed;width:calc(var(--board)/8);height:calc(var(--board)/8);pointer-events:none;z-index:50;transform:translate(-50%,-50%) scale(1.08);
+.sq.dot::after{content:"";position:absolute;left:35%;top:35%;width:30%;height:30%;border-radius:50%;background:rgba(0,0,0,.17);z-index:2;pointer-events:none}
+.sq.cap::after{content:"";position:absolute;inset:4%;border-radius:50%;border:calc(var(--board)/100) solid rgba(0,0,0,.17);z-index:2;pointer-events:none}
+#drag{position:fixed;width:calc(var(--board)/8);height:calc(var(--board)/8);pointer-events:none;z-index:50;transform:translate(-50%,-62%) scale(1.15);
   filter:drop-shadow(0 8px 10px rgba(0,0,0,.35));display:none}
 #arrows{position:absolute;inset:0;pointer-events:none;z-index:5}
-#arrows polygon{transition:opacity .2s}
-/* promotion */
-#promo{position:absolute;inset:0;background:rgba(10,12,15,.6);backdrop-filter:blur(2px);display:none;align-items:center;justify-content:center;z-index:20}
-#promo .box{display:flex;gap:10px;background:var(--panel);padding:14px;border-radius:14px;border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.5)}
-#promo img{width:calc(var(--board)/8);height:calc(var(--board)/8);border-radius:10px;cursor:pointer;background:var(--panel2);transition:transform .12s,background .12s}
-#promo img:hover{transform:translateY(-3px);background:#2a3038}
-/* side panel */
-#side{width:360px;height:var(--board);display:flex;flex-direction:column;gap:14px}
-.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:16px}
-header{display:flex;align-items:center;gap:12px}
-header img{width:40px;height:40px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
-header h1{font-size:20px;margin:0;letter-spacing:.2px;font-weight:700}
-header span{color:var(--muted);font-size:12px}
-.seg{display:grid;grid-template-columns:1fr 1fr;background:#0f1216;border:1px solid var(--line);border-radius:11px;padding:4px;gap:4px}
-.seg button{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;padding:9px;border-radius:8px;color:var(--muted);font-weight:600;transition:.15s}
-.seg button img{width:24px;height:24px}
-#modesel{grid-template-columns:repeat(4,1fr)}
-#modesel button{padding:8px 0;font-size:13px}
-#modesel button.on, #viewsel button.on{background:rgba(255,173,31,.14);color:var(--best)}
-.line.pick{border-color:rgba(255,173,31,.5)}
-.seg button.on{background:#262c34;color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.06) inset}
-.label{font-size:11px;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);font-weight:700}
-#best .row{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
-#bestmove{font-size:40px;font-weight:800;letter-spacing:.5px;display:flex;align-items:center;gap:8px;min-height:56px}
-#bestmove img{width:52px;height:52px}
-#bestscore{font-size:22px;font-weight:700;padding:6px 12px;border-radius:10px;background:#0f1216;border:1px solid var(--line)}
-#bestnote{color:var(--muted);margin-top:4px;min-height:20px}
-#best.mine{border-color:rgba(255,173,31,.45);box-shadow:0 0 0 1px rgba(255,173,31,.15),0 10px 30px rgba(255,173,31,.06)}
-#best.mine #bestmove{color:var(--best)}
-#best.opp #bestmove{color:var(--opp)}
-#depth{height:3px;background:#0f1216;border-radius:2px;margin-top:12px;overflow:hidden}
-#depth div{height:100%;width:0;background:linear-gradient(90deg,#ffad1f,#ffd36b);transition:width .3s}
-#lines{display:flex;flex-direction:column;gap:6px;margin-top:10px}
-.line{display:flex;gap:10px;align-items:baseline;font-size:13px;padding:7px 9px;border-radius:9px;background:#13161a;border:1px solid transparent}
-.line:first-child{border-color:var(--line)}
-.line b{min-width:46px;font-variant-numeric:tabular-nums}
+#promo{position:absolute;inset:0;background:rgba(10,10,8,.55);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:20}
+#promo .box{display:flex;gap:8px;background:var(--surface);padding:12px;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+#promo img{width:calc(var(--board)/7);height:calc(var(--board)/7);border-radius:12px;cursor:pointer;background:var(--surface2)}
+
+/* ---------- move card ---------- */
+.card{background:var(--surface);border-radius:16px;padding:14px 16px}
+#hint{transition:box-shadow .2s}
+#hint.mine{box-shadow:inset 0 0 0 1.5px rgba(255,180,46,.55)}
+.hint-top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:26px}
+#bestlabel{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+#bestscore{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;padding:4px 9px;border-radius:8px;background:var(--surface2)}
+#bestscore:empty{display:none}
+#bestmove{font-size:34px;font-weight:800;letter-spacing:.3px;display:flex;align-items:center;gap:6px;min-height:46px;margin-top:2px}
+#hint.mine #bestmove{color:var(--accent)}
+#bestmove img{width:44px;height:44px}
+#bestmove s{color:var(--dim);font-size:22px;font-weight:700;margin-left:4px}
+#bestmove .wait{font-size:22px;font-weight:700;color:var(--text)}
+#bestnote{color:var(--muted);font-size:14px}
+#hintbtn{display:none;width:100%;margin-top:12px;padding:11px 0;border-radius:11px;background:var(--surface2);font-size:14px;font-weight:600;color:var(--text)}
+#hintbtn.cancel{background:rgba(255,180,46,.14);color:var(--accent)}
+#depth{height:3px;background:var(--surface2);border-radius:2px;margin-top:12px;overflow:hidden}
+#depth div{height:100%;width:0;background:var(--accent);transition:width .3s}
+#lines{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+#lines:empty{display:none}
+.line{display:flex;gap:10px;align-items:baseline;font-size:13px;padding:7px 10px;border-radius:9px;background:var(--surface2)}
+.line b{min-width:44px;font-variant-numeric:tabular-nums}
 .line span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#moves{flex:1;overflow:auto;padding:12px 16px;min-height:80px}
-#movelist{display:grid;grid-template-columns:34px 1fr 1fr;row-gap:2px;margin-top:8px;font-size:14px}
-#movelist div{padding:3px 6px;border-radius:6px}
-#movelist .n{color:var(--muted)}
-#movelist .cur{background:#2a3038;font-weight:700}
-.btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.btn{all:unset;cursor:pointer;text-align:center;padding:10px 0;border-radius:10px;background:#1f242b;border:1px solid var(--line);font-weight:600;transition:.15s}
-.btn:hover{background:#28303a}
-.btn:active{transform:translateY(1px)}
-#fenrow{display:flex;gap:8px}
-#fen{flex:1;min-width:0;background:#0f1216;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 10px;font:12px Consolas,monospace;outline:none}
-#fen:focus{border-color:#4a5360}
-#status{font-size:12px;color:var(--muted)}
-#board{touch-action:none} /* finger drags move pieces instead of scrolling */
-/* views: play / puzzle editor / puzzle solution */
-body:not(.v-play) .play-only, body:not(.v-edit) .edit-only, body:not(.v-solve) .solve-only{display:none!important}
-body.v-edit #best{display:none}
-#palette{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:8px}
-.tool{aspect-ratio:1;border-radius:9px;background:#13161a;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;color:var(--muted);transition:.12s}
-.tool img{width:88%;height:88%}
-.tool.on{border-color:var(--best);background:rgba(255,173,31,.14);color:var(--best)}
-.edrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
-.btn.primary{background:var(--best);color:#1d1404;border-color:transparent;font-weight:800;font-size:16px;padding:12px 0;display:block;width:100%;box-sizing:border-box;margin-top:12px}
-.btn.primary:hover{background:#ffbd4a}
-#fixbtn{display:none;width:100%;box-sizing:border-box;margin-top:10px;padding:9px 0;font-size:13px;color:var(--muted)}
-#fixbtn.cancel{color:var(--text);border-color:rgba(255,173,31,.45)}
-#ederr{color:var(--opp);font-size:13px;margin-top:10px;min-height:18px}
-#turnsel{margin-top:8px}
-.sol{font-size:15px;line-height:2;margin-top:10px}
+.line.pick{box-shadow:inset 0 0 0 1px rgba(255,180,46,.4)}
+.ldepth{font-size:11px;color:var(--dim);font-weight:600;margin-top:2px}
+.sol{font-size:15px;line-height:2;margin-top:8px}
 .sol span{padding:1px 4px;border-radius:5px}
-.sol .n{color:var(--muted);padding-right:0}
-.sol .cur{background:rgba(255,173,31,.18);color:var(--best);font-weight:700}
-.sol .done{color:var(--muted)}
-#solvebar{grid-template-columns:auto 1fr 1fr auto}
-#solvebar .btn{padding-left:12px;padding-right:12px}
-/* app look on iPhone/iPad: no zoom, no white overscroll, no grey tap flashes */
-html{background:var(--bg);overscroll-behavior:none}
-body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;touch-action:manipulation;
-  padding-top:max(28px, env(safe-area-inset-top))}
-img{-webkit-user-drag:none}
-#splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
-  background:radial-gradient(900px 600px at 50% 35%,#1a1f26 0%,var(--bg) 70%);transition:opacity .45s ease}
+.sol .n{color:var(--dim);padding-right:0}
+.sol .cur{background:rgba(255,180,46,.18);color:var(--accent);font-weight:700}
+.sol .done{color:var(--dim)}
+
+/* ---------- move list: tap a move to change it ---------- */
+.mhead{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);font-weight:600;margin-bottom:8px}
+#movelist{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;min-height:34px}
+#movelist::-webkit-scrollbar{display:none}
+#movelist:empty::before{content:"Noch keine Züge";color:var(--dim);font-size:14px;align-self:center}
+.chip{flex:none;display:flex;gap:5px;align-items:baseline;padding:7px 10px;border-radius:9px;background:var(--surface2);font-size:14px;font-weight:600;white-space:nowrap}
+.chip i{font-style:normal;color:var(--dim);font-weight:500}
+.chip.cur{background:var(--raise)}
+.chip.editing{background:rgba(255,180,46,.18);color:var(--accent)}
+.chip.tail{opacity:.35}
+
+/* ---------- puzzle editor ---------- */
+#palette{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}
+.tool{aspect-ratio:1;border-radius:10px;background:var(--surface2);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);transition:background .12s}
+.tool img{width:86%;height:86%}
+.tool[data-tool^="b"]{background:#d6d3c9} /* dark pieces on a light tile, like on the board */
+.tool svg{width:22px;height:22px}
+.tool.on{background:rgba(255,180,46,.16);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
+.label{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--surface2);border-radius:11px;padding:3px;gap:3px}
+.seg button{display:flex;align-items:center;justify-content:center;gap:8px;padding:9px;border-radius:9px;color:var(--muted);font-weight:600;font-size:14px}
+.seg button img{width:22px;height:22px}
+.seg button.on{background:var(--raise);color:var(--text)}
+#turnsel{margin-top:12px}
+#ederr{color:var(--bad);font-size:13px;margin-top:10px}
+#ederr:empty{display:none}
+
+/* ---------- bottom bar ---------- */
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px calc(10px + var(--sr)) calc(8px + var(--sb)) calc(10px + var(--sl));
+  background:rgba(22,21,18,.86);-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px);border-top:1px solid var(--line)}
+.bargrp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:560px;margin:0 auto}
+.bargrp button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:54px;border-radius:12px;font-size:11.5px;font-weight:600;color:var(--muted);transition:background .12s,color .12s}
+.bargrp button:active{background:var(--surface2);color:var(--text)}
+.bargrp button.primary{background:var(--accent);color:#1f1606}
+.bargrp button:disabled{opacity:.35}
+
+/* ---------- views ---------- */
+body:not(.v-play) .play-only, body:not(.v-edit) .edit-only, body:not(.v-solve) .solve-only{display:none!important}
+body.v-edit #hint{display:none}
+
+/* ---------- settings sheet ---------- */
+#sheet{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .22s}
+#sheet.open{opacity:1;pointer-events:auto}
+.sheet{width:100%;max-width:480px;max-height:90%;overflow-y:auto;background:var(--surface);border-radius:22px 22px 0 0;
+  padding:10px 18px calc(18px + var(--sb));transform:translateY(100%);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+#sheet.open .sheet{transform:none}
+.grip{width:40px;height:5px;border-radius:3px;background:var(--raise);margin:0 auto 14px}
+.sheet h3{font-size:20px;margin-bottom:4px}
+.sheet .label{margin:18px 0 8px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:13px;background:var(--surface2);margin-top:6px}
+.opt b{display:block;font-size:15px}
+.opt small{display:block;color:var(--muted);font-size:13px;margin-top:1px}
+.opt .radio{width:21px;height:21px;border-radius:50%;border:2px solid var(--dim);margin-left:auto;flex:none}
+.opt.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.opt.on .radio{border-color:var(--accent);background:radial-gradient(var(--accent) 42%,transparent 48%)}
+#fenrow{display:flex;gap:8px}
+#fen{flex:1;min-width:0;background:var(--surface2);border:0;color:var(--text);border-radius:11px;padding:11px 12px;font:13px ui-monospace,Consolas,monospace;outline:none;user-select:text;-webkit-user-select:text}
+.btn{padding:11px 16px;border-radius:11px;background:var(--surface2);font-weight:700}
+.btn.primary{background:var(--accent);color:#1f1606;width:100%;margin-top:20px;padding:14px}
+#status{display:block;text-align:center;color:var(--dim);font-size:12px;margin-top:12px}
+#toast{position:fixed;left:50%;bottom:calc(96px + var(--sb));transform:translate(-50%,20px);z-index:70;background:var(--raise);color:var(--text);
+  padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:.25s;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- loading screen ---------- */
+#splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);transition:opacity .45s ease}
 #splash.hide{opacity:0;pointer-events:none}
-#splash img{width:112px;height:112px;border-radius:26px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
-#splash b{font-size:24px;letter-spacing:.3px}
-#splash i{width:120px;height:3px;border-radius:2px;background:#1f242b;overflow:hidden;position:relative}
-#splash i::after{content:"";position:absolute;inset:0;width:40%;background:var(--best);border-radius:2px;animation:load 1s ease-in-out infinite}
+#splash img{width:104px;height:104px;border-radius:24px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+#splash b{font-size:23px}
+#splash i{width:110px;height:3px;border-radius:2px;background:var(--surface2);overflow:hidden;position:relative}
+#splash i::after{content:"";position:absolute;inset:0;width:40%;background:var(--accent);border-radius:2px;animation:load 1s ease-in-out infinite}
 @keyframes load{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
-/* ---- phones & tablets: the board always fits completely, with an even margin around it ---- */
-:root{--vh:100vh; --sl:env(safe-area-inset-left); --sr:env(safe-area-inset-right); --st:env(safe-area-inset-top); --sb:env(safe-area-inset-bottom)}
-@supports (height:100dvh){ :root{--vh:100dvh} } /* real visible height on iOS (without the browser bars) */
-@media (max-width:900px), (max-height:600px){
-  header{display:none}
-  #evaltxt{display:none}
-  .card{padding:12px}
-  #bestmove{font-size:30px;min-height:44px}
-  #bestmove img{width:40px;height:40px}
-  #bestscore{font-size:18px}
-  #moves{flex:none;max-height:150px;order:2}
-  .btns{order:1} #fenrow{order:3} /* buttons right under the move card, no scrolling */
-  .btn{padding:12px 0}
-  #side > *{flex-shrink:0}
+
+/* ---------- wide: PC, iPad sideways, phone sideways -> board left, panel right ---------- */
+@media (min-width:901px) and (min-height:601px), (orientation:landscape) and (max-height:600px){
+  :root{--side:370px; --pbar:72px;
+    --board:min(calc(var(--vh) - var(--st) - var(--sb) - 48px - var(--pbar)), calc(100vw - var(--side) - 96px - var(--sl) - var(--sr)), 900px)}
+  #app{display:grid;grid-template-columns:auto var(--side);grid-template-rows:auto minmax(0,1fr) auto;
+    grid-template-areas:"board top" "board panel" "board bar";column-gap:26px;row-gap:12px;height:var(--vh);min-height:0;
+    align-content:center;justify-content:center;padding:calc(var(--st) + 24px) calc(var(--sr) + 24px) calc(var(--sb) + 24px) calc(var(--sl) + 24px)}
+  #stage{display:contents}
+  #top{grid-area:top;padding:0;height:auto}
+  #boardcol{grid-area:board;width:auto;align-self:center}
+  #boardrow{flex-direction:row;gap:10px}
+  #evalbar{width:14px;height:var(--board);border-radius:7px;flex-direction:column}
+  #evalbar .fill{width:auto;height:var(--eval,50%);margin-top:auto;transition:height .5s cubic-bezier(.2,.8,.2,1)}
+  #evalbar.flip{flex-direction:column-reverse}
+  #evalbar.flip .fill{margin-top:0;margin-bottom:auto}
+  .player{padding-left:24px}
+  #panel{grid-area:panel;width:auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  #bar{grid-area:bar;position:static;padding:0;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .bargrp{max-width:none}
+  .bargrp button{background:var(--surface);height:60px}
+  #movelist{flex-wrap:wrap;overflow:visible}
+  #toast{bottom:calc(32px + var(--sb))}
+  #sheet{align-items:center}
+  .sheet{border-radius:22px;max-height:86%}
+  .grip{display:none}
 }
-/* upright: thin eval bar above the board, board centred, panel scrolls below */
-@media (max-width:900px) and (orientation:portrait){
-  :root{--board:min(calc(100vw - 32px - var(--sl) - var(--sr)), calc(var(--vh) - 300px - var(--st) - var(--sb)), 640px)}
-  html,body{height:auto;min-height:100%}
-  body{flex-direction:column;align-items:center;justify-content:flex-start;gap:10px;overflow-y:auto;
-    padding:calc(var(--st) + 14px) calc(var(--sr) + 16px) calc(var(--sb) + 20px) calc(var(--sl) + 16px)}
-  #evalbar{width:var(--board);height:8px;border-radius:4px;flex-direction:row}
-  #evalbar.flip{flex-direction:row-reverse}
-  #evalbar .fill, #evalbar.flip .fill{height:auto;width:var(--eval,50%);margin:0;transition:width .5s cubic-bezier(.2,.8,.2,1)}
-  #side{width:var(--board);height:auto;gap:10px}
-}
-/* sideways (phones): eval bar | board | panel side by side, panel scrolls inside */
+/* phone sideways: every pixel of height goes to the board */
 @media (orientation:landscape) and (max-height:600px){
-  :root{--side:min(330px, 40vw);
-    --board:min(calc(var(--vh) - 28px - var(--st) - var(--sb)), calc(100vw - var(--side) - 64px - var(--sl) - var(--sr)))}
-  html,body{height:100%;overflow:hidden}
-  body{flex-direction:row;align-items:center;justify-content:center;gap:12px;
-    padding:calc(var(--st) + 14px) calc(var(--sr) + 14px) calc(var(--sb) + 14px) calc(var(--sl) + 14px)}
-  #evalbar{width:10px;border-radius:5px}
-  #side{width:var(--side);height:var(--board);overflow-y:auto;gap:8px;overscroll-behavior:contain}
-  .card{padding:10px}
-  #bestmove{font-size:24px;min-height:36px}
-  #bestmove img{width:32px;height:32px}
-  #bestscore{font-size:16px}
-  .seg button{padding:7px}
-  .btn{padding:10px 0}
-  #moves{max-height:120px}
+  :root{--side:min(330px, 42vw); --pbar:0px;
+    --board:min(calc(var(--vh) - var(--st) - var(--sb) - 24px), calc(100vw - var(--side) - 62px - var(--sl) - var(--sr)))}
+  #app{padding:calc(var(--st) + 12px) calc(var(--sr) + 12px) calc(var(--sb) + 12px) calc(var(--sl) + 12px);column-gap:14px;row-gap:8px}
+  .player,.brand b{display:none}
+  #top{gap:8px}
+  #evalbar{width:10px}
+  .card{padding:10px 12px}
+  #bestmove{font-size:26px;min-height:36px}
+  #bestmove img{width:34px;height:34px}
+  .bargrp button{height:48px;font-size:10.5px}
+  .bargrp button svg{width:20px;height:20px}
 }
 </style>
 </head>
 <body class="v-play">
 <div id="splash"><img src="icons/icon-180.png" alt=""><b>Chess Master</b><i></i></div>
-<div id="evalbar"><div class="fill"></div><div id="evaltxt">0.0</div></div>
 
-<div id="wrap">
-  <div id="board"></div>
-  <svg id="arrows" viewBox="0 0 8 8"></svg>
-  <div id="promo"><div class="box"></div></div>
+<div id="app">
+  <header id="top">
+    <div class="brand"><img src="icons/icon-180.png" alt=""><b>Chess Master</b></div>
+    <nav id="viewsel"><button data-v="play">Spielen</button><button data-v="puzzle">Puzzle</button></nav>
+    <button class="iconbtn" id="opensettings" aria-label="Einstellungen" data-open>
+      <svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+    </button>
+  </header>
+
+  <main id="stage">
+    <section id="boardcol">
+      <div class="player" id="ptop"></div>
+      <div id="boardrow">
+        <div id="evalbar"><div class="fill"></div><div id="evaltxt"></div></div>
+        <div id="wrap">
+          <div id="board"></div>
+          <svg id="arrows" viewBox="0 0 8 8"></svg>
+          <div id="promo"><div class="box"></div></div>
+        </div>
+      </div>
+      <div class="player" id="pbot"></div>
+    </section>
+
+    <section id="panel">
+      <div class="card" id="hint">
+        <div class="hint-top"><span id="bestlabel"></span><span id="bestscore"></span></div>
+        <div id="bestmove"></div>
+        <div id="bestnote"></div>
+        <button id="hintbtn"></button>
+        <div id="depth"><div></div></div>
+        <div id="lines"></div>
+      </div>
+      <div class="card play-only" id="moves">
+        <div class="mhead"><span>Züge</span><span>antippen zum Ändern</span></div>
+        <div id="movelist"></div>
+      </div>
+      <div class="card edit-only" id="editor">
+        <div class="label">Figuren setzen</div>
+        <div id="palette"></div>
+        <div class="seg" id="turnsel">
+          <button data-t="w"><img src="pieces/wk.png" alt="">Weiß am Zug</button>
+          <button data-t="b"><img src="pieces/bk.png" alt="">Schwarz am Zug</button>
+        </div>
+        <div id="ederr"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="bar">
+    <div class="bargrp play-only">
+      <button id="undo" title="Zug zurück (←)"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Zurück</button>
+      <button id="redo" title="Zug vor (→)"><svg class="i" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>Vor</button>
+      <button id="play" title="Nicht weiter nachdenken, sofort ziehen (Leertaste)"><svg class="i" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6.5L10.5 21 19 10.5h-6.5z"/></svg>Sofort</button>
+      <button id="reset" title="Neue Partie"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>Neu</button>
+    </div>
+    <div class="bargrp edit-only">
+      <button id="edclear" title="Alles außer den Königen entfernen"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></svg>Leeren</button>
+      <button id="edstart"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg>Grundstellung</button>
+      <button id="edgame" title="Stellung aus deiner Partie übernehmen"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></svg>Aus Partie</button>
+      <button id="solve" class="primary"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Lösen</button>
+    </div>
+    <div class="bargrp solve-only">
+      <button id="edback" title="Stellung weiter bearbeiten"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Bearbeiten</button>
+      <button id="stepback"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Zurück</button>
+      <button id="step" class="primary" title="Nächster Zug der Lösung (→)"><svg class="i" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>Weiter</button>
+      <button id="playfrom" title="Mit dieser Stellung eine Partie spielen"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Spielen</button>
+    </div>
+  </footer>
 </div>
-<img id="drag" alt="">
 
-<aside id="side">
-  <header><img src="pieces/wn.png" alt=""><div><h1>Chess Master</h1><span id="status">Engine lädt …</span></div></header>
-  <div class="seg" id="viewsel">
-    <button data-v="play">Spielen</button>
-    <button data-v="puzzle">Puzzle</button>
-  </div>
-  <div class="card edit-only" id="editor">
-    <div class="label">Figuren setzen · tippen zum Setzen, nochmal tippen zum Entfernen</div>
-    <div id="palette"></div>
-    <div class="seg" id="turnsel">
-      <button data-t="w"><img src="pieces/wk.png" alt="">Weiß am Zug</button>
-      <button data-t="b"><img src="pieces/bk.png" alt="">Schwarz am Zug</button>
+<img id="drag" alt="">
+<div id="toast"></div>
+
+<div id="sheet">
+  <div class="sheet">
+    <div class="grip"></div>
+    <h3>Einstellungen</h3>
+    <div class="label">Deine Farbe</div>
+    <div class="seg" id="sidesel">
+      <button data-c="w"><img src="pieces/wk.png" alt="">Weiß</button>
+      <button data-c="b"><img src="pieces/bk.png" alt="">Schwarz</button>
     </div>
-    <div class="edrow">
-      <button class="btn" id="edclear" title="Alles außer den Königen entfernen">Leeren</button>
-      <button class="btn" id="edstart">Grundstellung</button>
-      <button class="btn" id="edgame" title="Stellung aus deiner Partie übernehmen">Aus Partie</button>
-    </div>
-    <div id="ederr"></div>
-    <button class="btn primary" id="solve">Lösen</button>
+    <div class="label">Spielstil</div>
+    <div id="modesel"></div>
+    <div class="label">Stellung laden (FEN)</div>
+    <div id="fenrow"><input id="fen" spellcheck="false" autocomplete="off" placeholder="FEN einfügen …"><button class="btn" id="loadfen">Laden</button></div>
+    <button class="btn primary" id="closesettings">Fertig</button>
+    <span id="status">Engine lädt …</span>
   </div>
-  <div class="seg play-only" id="sidesel">
-    <button data-c="w"><img src="pieces/wk.png" alt="">Ich bin Weiß</button>
-    <button data-c="b"><img src="pieces/bk.png" alt="">Ich bin Schwarz</button>
-  </div>
-  <div class="seg play-only" id="modesel">
-    <button data-m="best" title="Immer der stärkste Zug">Bester</button>
-    <button data-m="fast" title="Forcierend: Schach, Schlagen, kürzestes Matt">Schnell</button>
-    <button data-m="slow" title="Gewinnt gemütlich, ohne Eile">Langsam</button>
-    <button data-m="sac" title="Opfert Figuren und gewinnt trotzdem">Opfer</button>
-  </div>
-  <div class="card" id="best">
-    <div class="label" id="bestlabel">Bester Zug</div>
-    <div class="row"><div id="bestmove">–</div><div id="bestscore">0.0</div></div>
-    <div id="bestnote"></div>
-    <button class="btn" id="fixbtn"></button>
-    <div id="depth"><div></div></div>
-    <div id="lines"></div>
-  </div>
-  <div class="btns solve-only" id="solvebar">
-    <button class="btn" id="edback" title="Stellung weiter bearbeiten">✎</button>
-    <button class="btn" id="stepback">◀ Zurück</button>
-    <button class="btn" id="step" title="Nächster Zug der Lösung (→)">Weiter ▶</button>
-    <button class="btn" id="playfrom" title="Mit dieser Stellung eine Partie spielen">Spielen</button>
-  </div>
-  <div class="card play-only" id="moves"><div class="label">Partie</div><div id="movelist"></div></div>
-  <div class="btns play-only">
-    <button class="btn" id="undo" title="Zug zurück (←)">◀ Zurück</button>
-    <button class="btn" id="redo" title="Zug vor (→)">Vor ▶</button>
-    <button class="btn" id="play" title="Nicht weiter nachdenken, sofort ziehen (Leertaste)">Sofort</button>
-    <button class="btn" id="reset" title="Neue Partie">Neu</button>
-  </div>
-  <div id="fenrow" class="play-only"><input id="fen" spellcheck="false" placeholder="FEN einfügen …"><button class="btn" id="loadfen" style="padding:0 14px">Laden</button></div>
-</aside>
+</div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -292,8 +370,8 @@ let redo = [], selected = null, lines = [], depth = 0;
 // NATIVE = PC version (server.py + Stockfish 19 on 10 cores); otherwise the single-threaded web engine on the phone
 const NATIVE = location.hostname === '127.0.0.1';
 const MAXDEPTH = 30, THINK_MS = NATIVE ? 600 : 1000; // your move is played after this; SF19 reaches depth ~18 on PC by then
-const MIN_SHOW_DEPTH = NATIVE ? 10 : 8;
-const SOLVE_MS = NATIVE ? 3000 : 5000; // puzzles get a longer, deeper look // arrows only once the engine has really looked (SF19 reaches 10 in ~30 ms, 12 can take >1 s)
+const MIN_SHOW_DEPTH = NATIVE ? 10 : 8;  // candidate moves count only once the engine has really looked
+const SOLVE_MS = NATIVE ? 3000 : 5000;   // puzzles get a longer, deeper look
 
 /* ---------- board ---------- */
 const files = 'abcdefgh';
@@ -345,12 +423,36 @@ function render(){
   document.body.className = 'v-' + view;
   document.querySelectorAll('#viewsel button').forEach(x => x.classList.toggle('on', (x.dataset.v === 'play') === (view === 'play')));
   document.querySelectorAll('#sidesel button').forEach(x => x.classList.toggle('on', x.dataset.c === me));
-  document.querySelectorAll('#modesel button').forEach(x => x.classList.toggle('on', x.dataset.m === mode));
+  document.querySelectorAll('#modesel .opt').forEach(x => x.classList.toggle('on', x.dataset.m === mode));
   document.querySelectorAll('#turnsel button').forEach(x => x.classList.toggle('on', x.dataset.t === edTurn));
   document.querySelectorAll('#palette .tool').forEach(x => x.classList.toggle('on', x.dataset.tool === edTool));
+  $('#redo').disabled = !redo.length || !!editPly;
+  renderPlayers();
   renderMoves();
   drawArrows();
   clearTimeout(saveTimer); saveTimer = setTimeout(saveState, 400);
+}
+
+// player bars: name, whose turn it is, captured pieces and material lead
+const START = {p:8, n:2, b:2, r:2, q:1};
+function renderPlayers(){
+  const count = {w:{p:0,n:0,b:0,r:0,q:0,k:0}, b:{p:0,n:0,b:0,r:0,q:0,k:0}};
+  const pieces = view === 'edit' ? Object.values(ed) : game.board().flat().filter(Boolean);
+  for (const p of pieces) count[p.color][p.type]++;
+  const mat = c => ['p','n','b','r','q'].reduce((s, t) => s + count[c][t] * VAL[t], 0);
+  const bottom = ori(), top = bottom === 'w' ? 'b' : 'w';
+  for (const [el, c] of [[$('#pbot'), bottom], [$('#ptop'), top]]){
+    const o = c === 'w' ? 'b' : 'w';
+    let caps = '';
+    for (const t of ['q','r','b','n','p']) for (let i = count[o][t]; i < START[t]; i++) caps += `<img src="pieces/${o}${t}.png" alt="">`;
+    const adv = mat(c) - mat(o), play = view === 'play';
+    const html = `<span class="pdot ${c}"></span><b>${play ? (c === me ? 'Du' : 'Gegner') : (c === 'w' ? 'Weiß' : 'Schwarz')}</b>`
+      + (play ? `<span class="sub">${c === 'w' ? 'Weiß' : 'Schwarz'}</span>` : '')
+      + `<span class="caps">${caps}</span>` + (adv > 0 ? `<span class="adv">+${adv}</span>` : '')
+      + (play && c === me ? `<button class="stylechip" data-open>${MODES[mode].short} ▾</button>` : '');
+    if (el.dataset.html !== html){ el.innerHTML = html; el.dataset.html = html; } // only touch the DOM when it changed
+    el.classList.toggle('turn', view !== 'edit' && !game.game_over() && game.turn() === c);
+  }
 }
 
 // iOS closes home-screen apps in the background; keep the game and the puzzle so a restart continues where you were
@@ -370,19 +472,29 @@ function loadState(){
   } catch (e) {}
 }
 
+// move list as chips; while a move is being changed, the later moves are shown faded (they are kept afterwards)
 function renderMoves(){
   if (view !== 'play') return;
-  const h = game.history(), el = $('#movelist'); el.innerHTML = '';
-  for (let i = 0; i < h.length; i += 2){
-    el.insertAdjacentHTML('beforeend', `<div class="n">${i/2+1}.</div><div class="${i===h.length-1?'cur':''}">${de(h[i])}</div><div class="${i+1===h.length-1?'cur':''}">${h[i+1]?de(h[i+1]):''}</div>`);
-  }
-  $('#moves').scrollTop = 1e9;
+  const start = (playGame.header().FEN || 'x w - - 0 1').split(' ');
+  const blackFirst = start[1] === 'b', startNo = +start[5] || 1;
+  const sans = game.history(), tail = editPly ? editPly.tail.map(m => m.san) : [];
+  const all = [...sans, ...(editPly ? ['✎'] : []), ...tail];
+  let html = '';
+  all.forEach((san, i) => {
+    const white = (i % 2 === 0) !== blackFirst, no = startNo + Math.floor((i + (blackFirst ? 1 : 0)) / 2);
+    const num = white ? `<i>${no}.</i>` : i === 0 ? `<i>${no}…</i>` : '';
+    const cls = editPly ? (i === sans.length ? 'editing' : i > sans.length ? 'tail' : '') : (i === sans.length - 1 ? 'cur' : '');
+    html += `<button class="chip ${cls}" ${i < sans.length ? `data-ply="${i}"` : ''}>${num}${san === '✎' ? '✎' : de(san)}</button>`;
+  });
+  const el = $('#movelist');
+  if (el.innerHTML !== html){ el.innerHTML = html; el.scrollLeft = el.scrollWidth; $('#panel').scrollTop = $('#panel').scrollHeight; }
   $('#fen').value = game.fen();
 }
+$('#movelist').onclick = e => { const c = e.target.closest('.chip'); if (c && c.dataset.ply !== undefined) enterEdit(+c.dataset.ply); };
 
 /* ---------- input: drag + click ---------- */
 const dragImg = $('#drag');
-let dragFrom = null, moved = false;
+let dragFrom = null;
 function squareAt(x, y){
   const r = $('#board').getBoundingClientRect();
   const c = Math.floor((x - r.left) / r.width * 8), w = Math.floor((y - r.top) / r.height * 8);
@@ -394,22 +506,21 @@ $('#board').addEventListener('pointerdown', e => {
   if (view === 'edit') return editDown(e, sq);
   if (view === 'solve') return; // the solution is stepped with the buttons
   let p = game.get(sq);
-  if (p && p.color === me && game.turn() !== me && justPlayed()){
+  if (!editPly && p && p.color === me && game.turn() !== me && justPlayed()){
     // grabbed your own piece right after the app moved it: take that move back and let you play yours
     const last = game.history({verbose:true}).pop();
-    enterFix();
+    enterEdit(game.history().length - 1);
     if (sq === last.to) sq = last.from; // picked up the piece the app had just moved
     p = game.get(sq);
   }
   if (selected && sq !== selected && game.moves({square:selected, verbose:true}).some(m => m.to === sq)) return tryMove(selected, sq);
   if (!p || p.color !== game.turn() || game.game_over()){ selected = null; return render(); }
-  selected = sq; dragFrom = sq; moved = false; render();
+  selected = sq; dragFrom = sq; render();
   dragImg.src = img(p); dragImg.style.left = e.clientX + 'px'; dragImg.style.top = e.clientY + 'px'; dragImg.style.display = 'block';
-  document.querySelector(`.sq[data-sq="${sq}"] img`).classList.add('ghost');
 });
 addEventListener('pointermove', e => {
   if (!dragFrom) return;
-  moved = true; dragImg.style.left = e.clientX + 'px'; dragImg.style.top = e.clientY + 'px';
+  dragImg.style.left = e.clientX + 'px'; dragImg.style.top = e.clientY + 'px';
 });
 addEventListener('pointerup', e => {
   if (!dragFrom) return;
@@ -432,23 +543,16 @@ function tryMove(from, to){
   doMove({from, to});
 }
 function doMove(m, auto){
-  game.move(m); redo = []; fixing = null; if (!auto) played = null; render(); analyse();
+  if (!game.move(m)) return;
+  redo = [];
+  if (editPly){ // the corrected move is in: put the later moves back on as long as they are still legal
+    const e = editPly; editPly = null;
+    const kept = replay(e.tail);
+    if (kept < e.tail.length){ const n = e.tail.length - kept; toast(`${n} ${n === 1 ? 'späterer Zug passte' : 'spätere Züge passten'} nicht mehr und ${n === 1 ? 'wurde' : 'wurden'} entfernt.`); }
+    played = e.played && kept === e.tail.length && e.tail.length && lastUci() === e.played.u ? e.played : null;
+  } else if (!auto) played = null;
+  render(); analyse();
 }
-// "Zug ändern": undo the app's automatic move; your next move on the board replaces it (no new auto-move)
-let fixing = null;
-function enterFix(){
-  if (!justPlayed()) return;
-  fixing = {m:game.undo(), played};
-  played = null; selected = null;
-  render(); showAnalysis();
-}
-function cancelFix(){
-  if (!fixing) return;
-  game.move(fixing.m); played = fixing.played; fixing = null; selected = null;
-  render(); showAnalysis();
-}
-$('#fixbtn').onclick = () => fixing ? cancelFix() : enterFix();
-function dropFix(){ if (fixing){ playGame.move(fixing.m); played = fixing.played; fixing = null; } } // leaving the screen keeps the app's move
 function askPromo(from, to){
   const c = game.turn(), box = $('#promo .box');
   box.innerHTML = ['q','r','b','n'].map(t => `<img src="pieces/${c}${t}.png" data-t="${t}" alt="">`).join('');
@@ -456,6 +560,33 @@ function askPromo(from, to){
   box.onclick = e => { const t = e.target.dataset.t; if (!t) return; $('#promo').style.display = 'none'; doMove({from, to, promotion:t}); };
   $('#promo').onclick = e => { if (e.target.id === 'promo'){ $('#promo').style.display = 'none'; render(); } };
 }
+
+/* ---------- change any move: tap it in the list (or grab your piece after the app moved) ---------- */
+// The board goes back to just before that move; your move replaces it and every later move is put back if still legal.
+let editPly = null;
+const lastUci = () => { const l = game.history({verbose:true}).pop(); return l ? l.from + l.to + (l.promotion || '') : ''; };
+function replay(ms, g = game){ let n = 0; for (const m of ms){ if (!g.move({from:m.from, to:m.to, promotion:m.promotion})) break; n++; } return n; }
+function enterEdit(k){
+  if (view !== 'play') return;
+  dropEdit();
+  const hist = game.history({verbose:true});
+  if (k < 0 || k >= hist.length) return;
+  editPly = {k, orig:hist[k], tail:hist.slice(k + 1), played};
+  for (let i = hist.length; i > k; i--) game.undo();
+  played = null; selected = null; redo = [];
+  render(); analyse();
+}
+function cancelEdit(){
+  if (!editPly) return;
+  dropEdit(); selected = null;
+  render(); analyse();
+}
+function dropEdit(){ // put everything back exactly as it was
+  if (!editPly) return;
+  const e = editPly; editPly = null;
+  replay([e.orig, ...e.tail], playGame); played = e.played;
+}
+$('#hintbtn').onclick = () => editPly ? cancelEdit() : enterEdit(game.history().length - 1);
 
 /* ---------- arrows ---------- */
 function arrow(from, to, color, w, op){
@@ -466,25 +597,27 @@ function arrow(from, to, color, w, op){
   return `<polygon points="${[pt(s,-w/2),pt(e,-w/2),pt(e,-hw/2),pt(L,0),pt(e,hw/2),pt(e,w/2),pt(s,w/2)].join(' ')}" fill="${color}" opacity="${op}"/>`;
 }
 // one calm arrow: the move the app just played for you (to copy onto your real board); nothing while it thinks
-function justPlayed(){
-  const last = game.history({verbose:true}).pop();
-  return played && last && last.from + last.to + (last.promotion || '') === played.u;
-}
+function justPlayed(){ return played && lastUci() === played.u; }
 function drawArrows(){
-  const s = solution, u = view === 'solve' ? s && s.pv[s.idx] : view === 'play' && justPlayed() ? played.u : null;
-  $('#arrows').innerHTML = u ? arrow(u.slice(0,2), u.slice(2,4), 'var(--best)', .2, .9) : '';
+  let out = '';
+  if (view === 'solve'){ const s = solution, u = s && s.pv[s.idx]; if (u) out = arrow(u.slice(0,2), u.slice(2,4), 'var(--accent)', .2, .92); }
+  else if (view === 'play' && editPly) out = arrow(editPly.orig.from, editPly.orig.to, '#fff', .12, .45); // the move being replaced
+  else if (view === 'play' && justPlayed()) out = arrow(played.u.slice(0,2), played.u.slice(2,4), 'var(--accent)', .2, .92);
+  $('#arrows').innerHTML = out;
 }
 
 /* ---------- play styles: pick among the engine's candidate moves ---------- */
 const MODES = {
-  best:{name:'Dein bester Zug', pv:3},
-  fast:{name:'Schnell gewinnen', pv:6},
-  slow:{name:'Langsam gewinnen', pv:6},
-  sac: {name:'Opfer-Zug', pv:3, extra:true}, // phase 2 searches the sacrifice moves explicitly (searchmoves)
+  best:{name:'Dein bester Zug', short:'Bester', desc:'Immer der stärkste Zug', pv:3},
+  vary:{name:'Abwechslung', short:'Abwechslung', desc:'Wechselnde gute Züge, mit denen du trotzdem gewinnst – gut zum Üben', pv:6},
+  fast:{name:'Schnell gewinnen', short:'Schnell', desc:'Schach, Schlagen, kürzestes Matt', pv:6},
+  slow:{name:'Langsam gewinnen', short:'Langsam', desc:'Gewinnt gemütlich, ohne Eile', pv:6},
+  sac: {name:'Opfer-Zug', short:'Opfer', desc:'Opfert Figuren und gewinnt trotzdem', pv:3, extra:true}, // phase 2 searches the sacrifice moves explicitly (searchmoves)
 };
-const PHASE1_MS = {best:THINK_MS, fast:THINK_MS, slow:THINK_MS, sac:NATIVE ? 400 : 600}, PHASE2_MS = NATIVE ? 900 : 1500, MAX_SAC_MOVES = NATIVE ? 12 : 8;
+const PHASE1_MS = {best:THINK_MS, vary:THINK_MS, fast:THINK_MS, slow:THINK_MS, sac:NATIVE ? 400 : 600}, PHASE2_MS = NATIVE ? 900 : 1500, MAX_SAC_MOVES = NATIVE ? 12 : 8;
 const VAL = {p:1, n:3, b:3, r:5, q:9, k:0};
-let mode = localStorage.getItem('cm-mode') || 'best', choice = null;
+let mode = localStorage.getItem('cm-mode'); if (!MODES[mode]) mode = 'best';
+let choice = null;
 const uci = u => ({from:u.slice(0,2), to:u.slice(2,4), promotion:u[4]});
 function candidates(){
   const s = searchFen.split(' ')[1] === 'w' ? 1 : -1, seen = new Set();
@@ -574,8 +707,15 @@ function choose(){
   if (!main.length) return null;
   const best = main.reduce((a, b) => b.us > a.us ? b : a), win = best.us >= 150;
   const ok = c.filter(x => win ? x.us >= 150 : x.us >= best.us - 50); // never trade away the win (or more than ½ pawn)
-  let pick = best, note = 'Spiel den orangen Pfeil.';
-  if (mode === 'fast'){
+  let pick = best, note = '';
+  if (mode === 'vary'){
+    // a random good move instead of always the top one; stronger moves are likelier. A forced mate is simply finished.
+    const tol = win ? Math.min(250, Math.max(70, (best.us - 150) / 2)) : 45;
+    const pool = best.mate ? [best] : ok.filter(x => x.us >= best.us - tol);
+    let r = Math.random() * pool.reduce((s, x) => s + Math.exp((x.us - best.us) / 90), 0);
+    pick = pool.find(x => (r -= Math.exp((x.us - best.us) / 90)) <= 0) || best;
+    note = pool.length > 1 ? `Einer von ${pool.length} guten Zügen – zur Abwechslung.` : best.mate ? `Matt in ${best.mate}.` : 'Hier gab es nur einen guten Zug.';
+  } else if (mode === 'fast'){
     if (!best.mate) pick = ok.filter(x => x.us >= best.us - 80).sort((a, b) => (b.check * 2 + b.cap) - (a.check * 2 + a.cap) || b.us - a.us)[0] || best;
     note = pick.mate ? `Matt in ${pick.mate} – der schnellste Weg.` : pick.check ? 'Forcierend: gibt Schach.' : pick.cap ? 'Forcierend: schlägt Material.' : 'Kein forcierender Zug – bester Zug.';
   } else if (mode === 'slow'){
@@ -611,7 +751,7 @@ function startEngine(){
   engine.postMessage(['stop', 'uci', `setoption name Threads value ${threads}`, 'setoption name Hash value 512',
    'ucinewgame', 'isready'].join('\n'));
 }
-const status = t => $('#status').textContent = t;
+const status = t => $('#status').textContent = 'Engine: ' + t;
 function onEngine(msg){
   if (msg === 'readyok'){ ready = true; status(SF + ' · bereit'); hideSplash(); return analyse(); }
   if (!ready) return; // output of a search left over from a previous window
@@ -620,7 +760,7 @@ function onEngine(msg){
     if (pending){ const f = pending; pending = null; return go(f); }
     if (view === 'solve'){ status(SF + ' · bereit'); if (searchFen === game.fen() && !solution) finishSolve(); return; }
     // phase 2: let the engine look properly at the sacrifice moves it would never pick itself
-    const here = view === 'play' && searchFen === game.fen() && game.turn() === me && !game.game_over();
+    const here = view === 'play' && !editPly && searchFen === game.fen() && game.turn() === me && !game.game_over();
     const sm = phase === 1 && MODES[mode].extra && here ? sacMoves() : [];
     if (sm.length) return go(searchFen, sm);
     status(SF + ' · bereit');
@@ -645,7 +785,7 @@ function analyse(){
   pending = null;
   if (searching) engine.postMessage('stop'); // new search starts once the old one reports bestmove
   // opponent's moves come from you: nothing to compute; puzzles are solved for whoever is to move
-  if (game.game_over() || view === 'edit' || (view === 'play' && (game.turn() !== me || fixing))) return;
+  if (game.game_over() || view === 'edit' || (view === 'play' && (game.turn() !== me || editPly))) return;
   if (searching) pending = game.fen(); else go(game.fen());
 }
 // plays your side's move automatically and keeps a snapshot of the analysis for the card
@@ -659,7 +799,7 @@ function autoPlay(fallback){
   played = {u, l, note: choice && mode !== 'best' ? choice.note : '', score: l ? fmt(l) : '',
     move: `<img src="pieces/${m.color}${m.piece}.png" alt="">${de(m.san)}`,
     html: shown.map((x, i) => `<div class="line${i ? '' : ' pick'}"><b>${fmt(x)}</b><span>${pvSan(x.pv, 6).join(' ')}</span></div>`).join('')
-      + `<div class="label" style="margin-top:2px">Tiefe ${depth}</div>`};
+      + `<div class="ldepth">Tiefe ${depth}</div>`};
   choice = null;
   doMove(uci(u), true);
 }
@@ -687,66 +827,54 @@ function pvSan(pv, n){
   }
   return sanCache.get(k);
 }
-function fixBtn(text, cancel){ const b = $('#fixbtn'); b.textContent = text; b.classList.toggle('cancel', cancel); b.style.display = 'block'; }
+function hintBtn(text, cancel){ const b = $('#hintbtn'); b.textContent = text; b.classList.toggle('cancel', cancel); b.style.display = 'block'; }
+function card(state, label, move, score, note, linesHtml, depthPct){
+  $('#hint').className = 'card ' + state;
+  $('#bestlabel').textContent = label;
+  $('#bestmove').innerHTML = move;
+  $('#bestscore').textContent = score;
+  $('#bestnote').textContent = note;
+  $('#lines').innerHTML = linesHtml;
+  $('#depth div').style.width = depthPct + '%';
+}
 function showAnalysis(){
   drawArrows();
-  $('#fixbtn').style.display = 'none';
-  const best = $('#best'), mine = game.turn() === me;
-  best.className = 'card ' + (mine ? 'mine' : 'opp');
+  $('#hintbtn').style.display = 'none';
+  const mine = game.turn() === me;
   if (game.game_over()){
-    $('#bestlabel').textContent = 'Partie beendet';
-    $('#bestmove').textContent = game.in_checkmate() ? 'Matt' : 'Remis';
-    $('#bestnote').textContent = game.in_checkmate() ? (game.turn() === 'w' ? 'Schwarz' : 'Weiß') + ' gewinnt.' : game.in_stalemate() ? 'Patt.' : 'Unentschieden.';
-    $('#bestscore').textContent = game.in_checkmate() ? (game.turn() === 'w' ? '0–1' : '1–0') : '½–½';
-    $('#lines').innerHTML = ''; $('#depth div').style.width = '100%';
-    return setBar(game.in_checkmate() ? {type:'mate', val:game.turn() === 'w' ? -1 : 1} : {type:'cp', val:0});
+    const mate = game.in_checkmate(), winner = game.turn() === 'w' ? 'Schwarz' : 'Weiß';
+    card('mine', 'Partie beendet', mate ? 'Schachmatt' : 'Remis', mate ? (game.turn() === 'w' ? '0–1' : '1–0') : '½–½',
+      mate ? `${winner} gewinnt.` : game.in_stalemate() ? 'Patt.' : 'Unentschieden.', '', 100);
+    return setBar(mate ? {type:'mate', val:game.turn() === 'w' ? -1 : 1} : {type:'cp', val:0});
   }
   if (view === 'edit') return;
   if (view === 'solve'){ // puzzle: live line while thinking, then the numbered solution to step through
     const s = solution, l = s ? s.l : lines[1];
-    best.className = 'card mine';
-    $('#bestlabel').textContent = s ? 'Lösung' : 'Löse …';
-    if (!l){ $('#bestmove').textContent = '…'; $('#bestscore').textContent = '–'; $('#bestnote').textContent = 'Stockfish rechnet …'; $('#lines').innerHTML = ''; $('#depth div').style.width = '0'; return; }
+    if (!l) return card('mine', 'Löse …', '…', '', 'Stockfish rechnet …', '', 0);
     const fen = s ? s.fen : searchFen, mover = fen.split(' ')[1], v = l.val * (mover === 'w' ? 1 : -1);
     const who = mover === 'w' ? 'Weiß' : 'Schwarz', other = mover === 'w' ? 'Schwarz' : 'Weiß';
     const m = new Chess(fen).move(uci(l.pv[0]));
-    $('#bestmove').innerHTML = (l.type === 'mate' ? (v > 0 ? `Matt in ${v}` : `${other} setzt matt`) : (m ? `<img src="pieces/${m.color}${m.piece}.png" alt="">${de(m.san)}` : ''));
-    $('#bestscore').textContent = fmt(l);
-    $('#bestnote').textContent = !s ? `Stockfish rechnet … Tiefe ${depth}`
-      : s.idx < s.pv.length ? `${who} beginnt. Tippe „Weiter“, um die Lösung Zug für Zug zu sehen.` : 'Ende der Lösung.';
-    $('#lines').innerHTML = `<div class="sol">${numbered(fen, l.pv, s ? s.idx : -1)}</div>`;
-    $('#depth div').style.width = s ? '100%' : Math.min(100, depth / 25 * 100) + '%';
+    card('mine', s ? 'Lösung' : 'Löse …',
+      l.type === 'mate' ? (v > 0 ? `Matt in ${v}` : `${other} setzt matt`) : (m ? `<img src="pieces/${m.color}${m.piece}.png" alt="">${de(m.san)}` : ''),
+      fmt(l), !s ? `Stockfish rechnet … Tiefe ${depth}` : s.idx < s.pv.length ? `${who} beginnt. Tippe „Weiter“, um die Lösung Zug für Zug zu sehen.` : 'Ende der Lösung.',
+      `<div class="sol">${numbered(fen, l.pv, s ? s.idx : -1)}</div>`, s ? 100 : Math.min(100, depth / 25 * 100));
     return setBar(l);
+  }
+  if (editPly){ // changing a move: show what is being replaced
+    const e = editPly;
+    card('mine', `Zug ändern · ${e.orig.color === 'w' ? 'Weiß' : 'Schwarz'}`, `✎<s>${de(e.orig.san)}</s>`, '',
+      'Zieh den Zug, der in deiner Partie wirklich gespielt wurde.' + (e.tail.length === 1 ? ' Der Zug danach bleibt erhalten.' : e.tail.length ? ` Die ${e.tail.length} Züge danach bleiben erhalten.` : ''), '', 0);
+    return hintBtn('Abbrechen', true);
   }
   if (!mine){ // waiting for your opponent's move; show the move that was just played for you
     const p = justPlayed() && played;
-    best.className = 'card ' + (p ? 'mine' : 'opp');
-    $('#bestlabel').textContent = p ? 'Zieh jetzt auf deinem Brett' : 'Gegner am Zug';
-    $('#bestmove').innerHTML = p ? p.move : '–';
-    $('#bestscore').textContent = p ? p.score : '';
-    $('#bestnote').textContent = (p && p.note ? p.note + ' ' : '') + 'Dann den Zug deines Gegners hier eingeben.';
-    if (p) fixBtn('✎ Anders gezogen? Zug ändern', false);
-    $('#lines').innerHTML = p ? p.html : '';
-    $('#depth div').style.width = p ? '100%' : '0';
-    if (p && p.l) setBar(p.l);
+    card(p ? 'mine' : '', p ? 'Zieh jetzt auf deinem Brett' : 'Gegner am Zug', p ? p.move : '<span class="wait">Gegnerzug eingeben</span>', p ? p.score : '',
+      p ? (p.note ? p.note + ' ' : '') + 'Dann den Zug deines Gegners hier eingeben.' : 'Zieh die Figur deines Gegners so, wie er gespielt hat.', p ? p.html : '', p ? 100 : 0);
+    if (p){ hintBtn('✎  Anders gezogen? Zug ändern', false); if (p.l) setBar(p.l); }
     return;
   }
-  if (fixing){ // you replace the app's move with the one you really played
-    best.className = 'card mine';
-    $('#bestlabel').textContent = 'Zug ändern';
-    $('#bestmove').textContent = '✎';
-    $('#bestscore').textContent = '';
-    $('#bestnote').textContent = 'Zieh deine Figur so, wie du in deiner Partie wirklich gezogen hast.';
-    $('#lines').innerHTML = ''; $('#depth div').style.width = '0';
-    return fixBtn('Abbrechen – Zug von Chess Master behalten', true);
-  }
   // your turn: the engine thinks briefly, then moves by itself (no flickering suggestions meanwhile)
-  $('#bestlabel').textContent = MODES[mode].name;
-  $('#bestmove').textContent = '…';
-  $('#bestscore').textContent = lines[1] ? fmt(lines[1]) : '–';
-  $('#bestnote').textContent = !ready ? 'Engine startet …' : phase === 2 ? 'Prüft Opfer …' : 'Denkt nach …';
-  $('#lines').innerHTML = '';
-  $('#depth div').style.width = Math.min(100, depth / 20 * 100) + '%';
+  card('', MODES[mode].name, '…', lines[1] ? fmt(lines[1]) : '', !ready ? 'Engine startet …' : phase === 2 ? 'Prüft Opfer …' : 'Denkt nach …', '', Math.min(100, depth / 20 * 100));
   if (lines[1]) setBar(lines[1]);
 }
 // solution line with move numbers; `cur` = next move to play, earlier ones greyed out
@@ -764,35 +892,47 @@ function numbered(fen, pv, cur){
 function setBar(l){
   const pct = l.type === 'mate' ? (l.val > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-.0035 * l.val)) - 1);
   $('#evalbar').style.setProperty('--eval', pct + '%'); // height when vertical, width when horizontal (phone upright)
-  $('#evaltxt').textContent = l.type === 'mate' ? 'M' + Math.abs(l.val) : Math.abs(l.val / 100).toFixed(1);
-  $('#evalbar').classList.toggle('black', pct < 50);
 }
+let toastTimer = 0;
+function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3200); }
 
 /* ---------- controls ---------- */
 function undo(){ // also takes back your automatic reply, so you can re-enter the opponent's move
   if (view !== 'play') return;
+  if (editPly) return cancelEdit();
   let m = game.undo(); if (!m) return;
   redo.push(m);
   if (game.turn() === me && (m = game.undo())) redo.push(m);
-  played = null; fixing = null; selected = null; render(); analyse();
+  played = null; selected = null; render(); analyse();
 }
-function redoMove(){ if (view !== 'play') return; const m = redo.pop(); if (m){ game.move(m); played = null; fixing = null; selected = null; render(); analyse(); } }
+function redoMove(){ if (view !== 'play' || editPly) return; const m = redo.pop(); if (m){ game.move(m); played = null; selected = null; render(); analyse(); } }
 function playBest(){ // "Sofort": stop thinking and move now
-  if (view === 'play' && game.turn() === me && !game.game_over() && depth >= MIN_SHOW_DEPTH) autoPlay();
+  if (view === 'play' && !editPly && game.turn() === me && !game.game_over() && depth >= MIN_SHOW_DEPTH) autoPlay();
 }
-$('#modesel').onclick = e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; localStorage.setItem('cm-mode', mode); render(); analyse(); };
+$('#modesel').innerHTML = Object.entries(MODES).map(([k, m]) => `<button class="opt" data-m="${k}"><span><b>${m.short === 'Bester' ? 'Bester Zug' : m.short}</b><small>${m.desc}</small></span><span class="radio"></span></button>`).join('');
+$('#modesel').onclick = e => { const b = e.target.closest('.opt'); if (!b) return; mode = b.dataset.m; localStorage.setItem('cm-mode', mode); render(); analyse(); };
 $('#undo').onclick = undo; $('#redo').onclick = redoMove; $('#play').onclick = playBest;
-$('#reset').onclick = () => { game.reset(); redo = []; played = null; fixing = null; selected = null; render(); analyse(); };
-$('#sidesel').onclick = e => { const b = e.target.closest('button'); if (!b) return; dropFix(); me = b.dataset.c; localStorage.setItem('cm-side', me); render(); analyse(); };
+$('#reset').onclick = () => { game.reset(); redo = []; played = null; editPly = null; selected = null; render(); analyse(); };
+function setSide(c){ dropEdit(); me = c; localStorage.setItem('cm-side', me); render(); analyse(); }
+$('#sidesel').onclick = e => { const b = e.target.closest('button'); if (b) setSide(b.dataset.c); };
 $('#loadfen').onclick = () => {
   const f = $('#fen').value.trim();
-  if (!game.validate_fen(f).valid){ $('#fen').style.borderColor = 'var(--opp)'; return; }
-  $('#fen').style.borderColor = ''; game.load(f); redo = []; played = null; fixing = null; selected = null; render(); analyse();
+  if (!game.validate_fen(f).valid) return toast('Diese FEN ist ungültig.');
+  if (view !== 'play') setView('play');
+  game.load(f); redo = []; played = null; editPly = null; selected = null; render(); analyse(); closeSettings();
 };
+function openSettings(){ $('#fen').value = playGame.fen(); $('#sheet').classList.add('open'); }
+function closeSettings(){ $('#sheet').classList.remove('open'); }
+document.addEventListener('click', e => { if (e.target.closest('[data-open]')) openSettings(); });
+$('#closesettings').onclick = closeSettings;
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSettings(); };
+
 /* ---------- puzzle: set up a position, solve it, step through the solution ---------- */
 const TOOLS = ['wk','wq','wr','wb','wn','wp','x','bk','bq','br','bb','bn','bp','hand'];
+const ICON_X = '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const ICON_HAND = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
 $('#palette').innerHTML = TOOLS.map(t => `<div class="tool" data-tool="${t}" title="${t === 'x' ? 'Radierer' : t === 'hand' ? 'Figuren verschieben (vom Brett ziehen = entfernen)' : ''}">`
-  + (t === 'x' ? '✕' : t === 'hand' ? '✋' : `<img src="pieces/${t}.png" alt="">`) + '</div>').join('');
+  + (t === 'x' ? ICON_X : t === 'hand' ? ICON_HAND : `<img src="pieces/${t}.png" alt="">`) + '</div>').join('');
 $('#palette').onclick = e => { const t = e.target.closest('.tool'); if (t){ edTool = t.dataset.tool; render(); } };
 function editDown(e, sq){
   $('#ederr').textContent = '';
@@ -806,7 +946,6 @@ function editDown(e, sq){
   const p = ed[sq]; if (!p) return;
   dragFrom = sq; render();
   dragImg.src = img(p); dragImg.style.left = e.clientX + 'px'; dragImg.style.top = e.clientY + 'px'; dragImg.style.display = 'block';
-  document.querySelector(`.sq[data-sq="${sq}"] img`)?.classList.add('ghost');
 }
 const boardOf = g => { const b = {}; for (const f of files) for (let r = 1; r <= 8; r++){ const p = g.get(f + r); if (p) b[f + r] = p; } return b; };
 function edFen(){
@@ -831,7 +970,7 @@ function edProblem(fen){
   return null;
 }
 function setView(v){
-  dropFix();
+  dropEdit();
   view = v; selected = null; dragFrom = null;
   if (v === 'play') game = playGame;
   render(); analyse(); // also stops a running search when nothing needs computing
@@ -873,13 +1012,14 @@ $('#playfrom').onclick = () => { // continue as a normal game, you play the side
 
 addEventListener('keydown', e => {
   if (e.target.id === 'fen') return;
+  if (e.key === 'Escape' && $('#sheet').classList.contains('open')) return closeSettings();
   if (view === 'solve'){ if (e.key === 'ArrowRight') $('#step').click(); else if (e.key === 'ArrowLeft') $('#stepback').click(); return; }
   if (view !== 'play') return;
   if (e.key === 'ArrowLeft') undo();
   else if (e.key === 'ArrowRight') redoMove();
   else if (e.key === ' '){ e.preventDefault(); playBest(); }
-  else if (e.key === 'Escape') cancelFix();
-  else if (e.key.toLowerCase() === 'f'){ dropFix(); me = me === 'w' ? 'b' : 'w'; localStorage.setItem('cm-side', me); render(); analyse(); }
+  else if (e.key === 'Escape') cancelEdit();
+  else if (e.key.toLowerCase() === 'f') setSide(me === 'w' ? 'b' : 'w');
 });
 
 loadState(); render(); showAnalysis(); startEngine();
