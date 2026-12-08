@@ -150,7 +150,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .sol .done{color:var(--dim)}
 
 /* ---------- move ratings ---------- */
-:root{--c-best:#81b64c; --c-good:#95b776; --c-inacc:#f0c15c; --c-mistake:#e58f2a; --c-blunder:#d9423a}
+:root{--c-hint:#3d9cff; /* good moves for the opponent: blue, because green vanishes on the green board */ --c-best:#81b64c; --c-good:#95b776; --c-inacc:#f0c15c; --c-mistake:#e58f2a; --c-blunder:#d9423a}
 .badge{position:absolute;top:3%;right:3%;width:36%;height:36%;border-radius:50%;z-index:6;display:none;align-items:center;justify-content:center;
   font-weight:800;font-size:calc(var(--board)/40);color:#fff;letter-spacing:-.5px;box-shadow:0 2px 6px rgba(0,0,0,.35);pointer-events:none}
 .badge.on{display:flex}
@@ -163,8 +163,11 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .inslabel{font-size:11.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--dim)}
 .mvs{display:flex;flex-wrap:wrap;gap:5px}
 .mv{padding:4px 9px;border-radius:8px;font-size:14px;font-weight:700}
-.mv.good{background:rgba(129,182,76,.16);color:#a5d27a}
+.mv.good{background:rgba(61,156,255,.16);color:#7cbcff}
 .mv.bad{background:rgba(217,66,58,.16);color:#f07a72}
+.mv.on{box-shadow:inset 0 0 0 1.5px currentColor}
+.key{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.key.good{background:var(--c-hint)} .key.bad{background:var(--c-blunder)}
 .pend{color:var(--dim);font-size:13px}
 .rated{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--surface2);font-size:14px;font-weight:600;margin-bottom:10px}
 .rated b{display:grid;place-items:center;min-width:24px;height:24px;border-radius:12px;color:#fff;font-size:12px}
@@ -374,6 +377,8 @@ body.v-edit #hint{display:none}
     </div>
     <div class="label">Spielstil</div>
     <div id="modesel"></div>
+    <div class="label">Anzeige</div>
+    <button class="opt" id="arrowopt"><span><b>Hinweis-Pfeile</b><small>Blau = gute Züge des Gegners, Rot = seine Blunder, Orange = dein Zug</small></span><span class="radio"></span></button>
     <div class="label">Stellung laden (FEN)</div>
     <div id="fenrow"><input id="fen" spellcheck="false" autocomplete="off" placeholder="FEN einfügen …"><button class="btn" id="loadfen">Laden</button></div>
     <button class="btn primary" id="closesettings">Fertig</button>
@@ -451,6 +456,7 @@ function render(){
   document.querySelectorAll('#turnsel button').forEach(x => x.classList.toggle('on', x.dataset.t === edTurn));
   document.querySelectorAll('#palette .tool').forEach(x => x.classList.toggle('on', x.dataset.tool === edTool));
   $('#redo').disabled = !redo.length || !!editPly;
+  $('#arrowopt').classList.toggle('on', hintArrows);
   renderPlayers();
   renderMoves();
   updateBadges();
@@ -624,11 +630,22 @@ function arrow(from, to, color, w, op){
 }
 // one calm arrow: the move the app just played for you (to copy onto your real board); nothing while it thinks
 function justPlayed(){ return played && lastUci() === played.u; }
+// while the opponent is to move: green = his good moves, red = his blunders, orange (on top) = the move you copy
+let hintArrows = localStorage.getItem('cm-arrows') !== '0', focusMove = null; // focusMove: a move tapped in the card
+const A = (u, col, w, op) => arrow(u.slice(0,2), u.slice(2,4), col, w, op);
 function drawArrows(){
   let out = '';
-  if (view === 'solve'){ const s = solution, u = s && s.pv[s.idx]; if (u) out = arrow(u.slice(0,2), u.slice(2,4), 'var(--accent)', .2, .92); }
-  else if (view === 'play' && editPly) out = arrow(editPly.orig.from, editPly.orig.to, '#fff', .12, .45); // the move being replaced
-  else if (view === 'play' && justPlayed()) out = arrow(played.u.slice(0,2), played.u.slice(2,4), 'var(--accent)', .2, .92);
+  if (view === 'solve'){ const s = solution, u = s && s.pv[s.idx]; if (u) out = A(u, 'var(--accent)', .2, .92); }
+  else if (view === 'play' && editPly) out = A(editPly.orig.from + editPly.orig.to, '#fff', .12, .45); // the move being replaced
+  else if (view === 'play'){
+    const oppTurn = game.turn() !== me && !game.game_over(), o = oppTurn && hintArrows ? splitScan(game.fen()) : null;
+    if (o){
+      o.bad.slice(0, 3).forEach(x => out += A(x.u, 'var(--c-blunder)', .1, .7));
+      o.good.slice(0, 2).reverse().forEach((x, i, all) => out += A(x.u, 'var(--c-hint)', i === all.length - 1 ? .15 : .1, i === all.length - 1 ? .9 : .65));
+    }
+    if (justPlayed()) out += A(played.u, 'var(--accent)', .2, .92);
+    if (focusMove && oppTurn) out += A(focusMove.u, focusMove.kind === 'good' ? 'var(--c-hint)' : 'var(--c-blunder)', .24, 1);
+  }
   $('#arrows').innerHTML = out;
 }
 
@@ -815,7 +832,7 @@ let frame = 0;
 function analyse(){
   lines = []; extra = []; depth = 0; showAnalysis();
   if (!engine || !ready) return;
-  pending = null; scanQueue = [];
+  pending = null; scanQueue = []; focusMove = null;
   if (searching) engine.postMessage('stop'); // new search starts once the old one reports bestmove
   if (game.game_over() || view === 'edit' || (view === 'play' && editPly)) return;
   let job;
@@ -919,7 +936,7 @@ function splitScan(fen){
     else if (loss >= 25) bad.push(item);
   }
   bad.sort((a, b) => b.cap - a.cap || b.loss - a.loss); // tempting captures first
-  const named = xs => xs.map(x => sanOf(fen, x.u)).filter(Boolean);
+  const named = xs => xs.map(x => ({u:x.u, san:sanOf(fen, x.u)})).filter(x => x.san);
   return {good:named(good), bad:named(bad.slice(0, 4)), done:!!scans[fen]};
 }
 // chess.js needs ~4 ms per move: board arrays and move names are worked out once per position and kept
@@ -1007,8 +1024,9 @@ function showAnalysis(){
     }
     // while you enter his move the engine rates all of his options, and the ones you had before the app's move
     const opp = splitScan(game.fen()), yours = p && n ? splitScan(pd.fens[n - 1]) : null;
-    const row = (kind, label, xs, none) => `<div class="insrow"><span class="inslabel">${label}</span><span class="mvs">`
-      + (!xs ? '<span class="pend">wird bewertet …</span>' : xs.length ? xs.map(s => `<span class="mv ${kind}">${s}</span>`).join('') : `<span class="pend">${none}</span>`) + '</span></div>';
+    const row = (kind, label, xs, none) => `<div class="insrow"><span class="inslabel"><i class="key ${kind}"></i>${label}</span><span class="mvs">`
+      + (!xs ? '<span class="pend">wird bewertet …</span>' : xs.length ? xs.map(x => `<button class="mv ${kind}${focusMove && focusMove.u === x.u ? ' on' : ''}" data-u="${x.u}" data-kind="${kind}">${x.san}</button>`).join('')
+      : `<span class="pend">${none}</span>`) + '</span></div>';
     const ins = rated + '<div class="ins">' + row('good', 'Gut für Gegner', opp && opp.good, '–')
       + row('bad', 'Blunder für Gegner', opp && opp.bad, opp && opp.done ? 'keine leichten Blunder' : 'wird bewertet …')
       + (p ? row('bad', 'Blunder für dich wären', yours && yours.bad, yours && yours.done ? 'keine' : 'wird bewertet …') : '') + '</div>';
@@ -1069,6 +1087,13 @@ function openSettings(){ $('#fen').value = playGame.fen(); $('#sheet').classList
 function closeSettings(){ $('#sheet').classList.remove('open'); }
 document.addEventListener('click', e => { if (e.target.closest('[data-open]')) openSettings(); });
 $('#closesettings').onclick = closeSettings;
+$('#arrowopt').onclick = () => { hintArrows = !hintArrows; localStorage.setItem('cm-arrows', hintArrows ? '1' : '0'); render(); };
+// tap a move in the card: its arrow is drawn thick on the board (tap again to hide)
+$('#lines').onclick = e => {
+  const b = e.target.closest('.mv'); if (!b) return;
+  focusMove = focusMove && focusMove.u === b.dataset.u ? null : {u:b.dataset.u, kind:b.dataset.kind};
+  showAnalysis();
+};
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSettings(); };
 
 /* ---------- puzzle: set up a position, solve it, step through the solution ---------- */
